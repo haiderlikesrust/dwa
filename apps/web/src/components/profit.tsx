@@ -1,3 +1,4 @@
+import Link from "next/link"
 export type LaunchProfit = {
   pnl: string | null
   sales: string[]
@@ -20,7 +21,7 @@ const sol = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2, maximumFractionDigits: 4, signDisplay: "exceptZero",
 })
 
-function Money({ amount, report }: { amount: number; report: Report }) {
+export function Money({ amount, report }: { amount: number; report: Report }) {
   const value = amount / 1e9
   const price = report.quote?.usd
   return (
@@ -40,7 +41,7 @@ export function LaunchResult({ trade, report }: {
   return <Money amount={Number(trade.pnl)} report={report} />
 }
 
-export function ProfitSummary({ report, offline = false }: { report?: Report | null; offline?: boolean }) {
+export function ProfitSummary({ report, offline = false, breakdown = false }: { breakdown?: boolean; report?: Report | null; offline?: boolean }) {
   if (!report) return <p className="pnl-note">BWAM profit data unavailable.</p>
   const { daily, launches, syncing, quote } = report
   return (
@@ -48,7 +49,7 @@ export function ProfitSummary({ report, offline = false }: { report?: Report | n
       <div className="pnl-heading">
         <div>
           <b>BWAM realized P&amp;L</b>
-          <small>Today · UTC{offline ? " · Last update" : syncing ? " · Partial history" : ""}</small>
+          <small>{breakdown ? report.day : "Today"} · UTC{offline ? " · Last update" : ""}{syncing ? " · Partial history" : ""}</small>
         </div>
         {daily !== null ? <Money amount={Number(daily)} report={report} /> :
           <small>{syncing ? "Syncing trades…" : "No matched sales"}</small>}
@@ -57,8 +58,7 @@ export function ProfitSummary({ report, offline = false }: { report?: Report | n
         <summary>{launches} launch{launches === 1 ? "" : "es"} with matched sales · How it’s calculated</summary>
         <p>
           Estimated trading profit or loss for the tracked BWAM wallet. Today includes
-          sales since midnight UTC, across all tracked launches. Each row shows the
-          lifetime result on tokens sold so far. We subtract their average purchase
+          sales since midnight UTC, across all tracked launches. The feed shows lifetime results. The daily breakdown counts only sales on the selected date. We subtract their average purchase
           cost from sale proceeds using net SOL and wrapped SOL changes, including
           fees in those transactions. Unsold tokens, unmatched trades and separate
           creator fees are excluded. Other payments in the same transaction can affect estimates.
@@ -68,6 +68,7 @@ export function ProfitSummary({ report, offline = false }: { report?: Report | n
           " per SOL at " + new Date(quote.at).toISOString().slice(11,16) + " UTC." :
           "USD pricing is temporarily unavailable."}</p>
       </details>
+      {!breakdown && <Link className="pnl-link" href={"/profit?day=" + report.day}>Daily breakdown →</Link>}
     </div>
   )
 }

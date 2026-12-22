@@ -739,3 +739,8 @@ tr:hover {
   .launches .pnl-heading small { font-size: 11px }
   .launch-row > svg { display: none }
 }
+.pnl-link { display: inline-block; margin-top: 9px; font-weight: 700; color: var(--blue); font-size: 13px }
+.pnl-link:hover { text-decoration: underline }
+.pnl-date { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px }
+.pnl-date input { background: white; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px }
+.pnl-date button { padding: 10px 16px }

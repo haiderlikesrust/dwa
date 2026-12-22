@@ -4,6 +4,7 @@ type Trade = {
   signature: string
   mint: string
   launch: string
+  symbol: string
   slot: string
   chain_time: Date
   before_tokens: string
@@ -22,6 +23,11 @@ export function profitReport(rows: Trade[], day: string) {
   }
   const positions: Record<string, {
     pnl: string | null
+    today: string | null
+    symbol: string
+    launch: string
+    lastSale: string
+    todaySales: string[]
     open: boolean
     sales: string[]
   }> = {}
@@ -30,6 +36,8 @@ export function profitReport(rows: Trade[], day: string) {
     let units = 0n, cost = 0n, profit = 0n, today = 0n
     let valid = true, soldToday = false
     const sales: string[] = []
+    const todaySales: string[] = []
+    let lastSale = ""
     let index = 0
     while (index < trades.length && valid) {
       const slot = trades[index]!.slot
@@ -56,6 +64,8 @@ export function profitReport(rows: Trade[], day: string) {
           sales.push(row.signature)
           if (row.chain_time.toISOString().slice(0, 10) === day) {
             today += realized
+            todaySales.push(row.signature)
+            lastSale = row.chain_time.toISOString()
             soldToday = true
           }
         }
@@ -70,22 +80,23 @@ export function profitReport(rows: Trade[], day: string) {
       daily += today
       launches++
     }
-    positions[mint] = { pnl: sales.length ? profit.toString() : null, open: units > 0n, sales }
+    positions[mint] = { today: soldToday ? today.toString() : null, todaySales, lastSale,
+      symbol: trades[0]!.symbol, launch: trades[0]!.launch, pnl: sales.length ? profit.toString() : null, open: units > 0n, sales }
   }
   return { positions, day, daily: launches ? daily.toString() : null, launches, unmatched }
 }
 
-export async function loadProfit(pool: PgPool, wallet: string, mints: string[]) {
-  const day = new Date().toISOString().slice(0, 10)
+export async function loadProfit(pool: PgPool, wallet: string, mints: string[], day = new Date().toISOString().slice(0, 10)) {
   const { rows } = await pool.query<Trade>(
-    `SELECT t.*, d.bwam_signature AS launch
+    `SELECT t.*, d.symbol, d.bwam_signature AS launch
      FROM bwam_trades t
      JOIN LATERAL (
-       SELECT bwam_signature FROM deploys
+       SELECT bwam_signature, symbol FROM deploys
        WHERE status='detected' AND bwam_mint=t.mint ORDER BY created_at LIMIT 1
      ) d ON true
-     WHERE t.wallet=$1 AND (t.mint=ANY($2::text[]) OR t.mint IN (
-       SELECT mint FROM bwam_trades WHERE wallet=$1 AND chain_time >= $3::timestamptz
+     WHERE t.wallet=$1 AND t.chain_time < $3::timestamptz + interval '24 hours'
+       AND (t.mint=ANY($2::text[]) OR t.mint IN (
+       SELECT mint FROM bwam_trades WHERE wallet=$1 AND chain_time >= $3::timestamptz AND chain_time < $3::timestamptz + interval '24 hours'
      ))
      ORDER BY t.slot`, [wallet, mints, day + "T00:00:00Z"],
   )
@@ -95,7 +106,7 @@ export async function loadProfit(pool: PgPool, wallet: string, mints: string[]) 
     ["history:" + wallet],
   )
   return {
-    positions: Object.fromEntries(mints.map(mint => [mint, positions[mint]])),
+    positions,
     ...summary,
     syncing: history.rows[0]?.done !== "true",
   }

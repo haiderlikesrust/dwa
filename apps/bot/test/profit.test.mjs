@@ -21,6 +21,8 @@ test("average cost follows partial sales and UTC rollover", () => {
   assert.equal(result.positions.coin.pnl, "130")
   assert.equal(result.positions.coin.open, false)
   assert.equal(result.launches, 1)
+  assert.equal(result.positions.coin.today, "180")
+  assert.deepEqual(result.positions.coin.todaySales, ["b", "c"])
 })
 test("missing buys, balance gaps and open buys never create fake gains", () => {
   const sale = trade("sale", 60, 0, 550, 4)
