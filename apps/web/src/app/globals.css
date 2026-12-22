@@ -57,8 +57,6 @@ nav,
 .dropdown a,
 .dropdown button,
 .entry button,
-figcaption,
-figure label,
 .toolbar,
 .filters,
 .filters label,
@@ -68,9 +66,7 @@ dt {
 }
 .bar,
 .dropdown a,
-.dropdown button,
-figcaption,
-figure label {
+.dropdown button {
   justify-content: space-between;
 }
 .bar {
@@ -224,10 +220,7 @@ em,
 .waves,
 td a,
 .cloned,
-.entry button[aria-expanded="true"],
-figure strong,
-output b,
-.ladder b {
+.entry button[aria-expanded="true"] {
   color: var(--blue);
 }
 .waves {
@@ -294,11 +287,9 @@ footer a:hover {
 }
 dt,
 small,
-output,
 .snapshot,
 .kicker,
-th,
-figure label {
+th {
   font-size: 14px;
   color: var(--muted);
 }
@@ -356,43 +347,53 @@ h2 {
   font-size: 15px;
   padding: 0 10px 20px 38px;
 }
-figure,
+.launches,
 .panel {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: white;
   box-shadow: 0 3px 8px #1c417005;
 }
-figure {
-  padding: 26px 30px;
+
+.launches {
+  min-width: 0;
+  padding: 0 clamp(16px, 2vw, 30px);
 }
-figcaption {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+.launch-title, .launch-row, .launch-all {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-figcaption small {
-  font-weight: 500;
-  font-size: 12px;
-  letter-spacing: 0;
+.launch-title {
+  padding: 22px 0 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
-figure svg {
-  width: 100%;
-  margin: 18px 0;
-  color: var(--blue);
-  font: 12px var(--font-mono);
-  fill: var(--muted);
+.launch-title h3 {font-size: 19px; letter-spacing: -.04em}
+.launch-title small {font-size: 12px; font-weight: 650}
+.monitoring {color: #147557; background: #eaf8f2; padding: 4px 10px; border-radius: 18px}
+.monitoring::before {content: ""; display:inline-block; width: 7px; height: 7px; background: #1c966e; border-radius: 50%; margin-right: 7px}
+.launch-row {padding: 13px 0; border-bottom: 1px solid #e8ecf2; color: var(--ink)}
+.token-letter {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  font-size: 17px;
+  font-weight: 800;
 }
-input[type="range"] {
-  width: 100%;
-  accent-color: var(--blue);
-  cursor: pointer;
-  margin: 12px 0;
-}
-output {
-  display: block;
-  font-variant-numeric: tabular-nums;
-}
+.token-info {min-width: 0; margin-right: auto; line-height: 1.45}
+.token-info b, .token-info small {display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.token-info small {font: 12px/1.6 var(--font-mono)}
+.launch-row time {font-size: 13px; white-space: nowrap; color: var(--muted)}
+.launch-row svg {color: #778399; width: 17px; flex-shrink: 0}
+.launch-row:hover b, .launch-row:hover svg {color: var(--blue)}
+.launch-all {justify-content: center; padding: 17px 0; color: var(--blue); font-size: 14px; font-weight: 700; gap: 7px}
+.launch-all:hover {text-decoration: underline}
+.launch-empty {display: grid; place-items: center; min-height: 278px; font-size: 14px}
 footer {
   border-top: 1px solid var(--line);
   font-size: 14px;
@@ -506,9 +507,6 @@ tr:hover {
   }
   .intro p {
     font-size: 16px;
-  }
-  figure {
-    padding: 22px;
   }
   h1 {
     font-size: 5.2vw;
@@ -691,18 +689,6 @@ tr:hover {
   }
   .button {
     font-size: 13px;
-  }
-  figure {
-    padding: 16px;
-  }
-  figcaption {
-    font-size: 15px;
-  }
-  figcaption small {
-    font-size: 11px;
-  }
-  figure svg {
-    font-size: 15px;
   }
   .entry button {
     font-size: 16px;

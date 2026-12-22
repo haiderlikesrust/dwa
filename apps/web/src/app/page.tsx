@@ -3,7 +3,7 @@ import { countDeploys, latestTreasurySnapshot, sumBurnLamports } from "@echo/db"
 import { getServerDb } from "@/lib/db"
 import { lamportsToSol } from "@/lib/utils"
 import { Icon, Stats } from "@/components/icon"
-import { Ladder } from "@/components/ladder"
+import { LaunchGuide } from "@/components/launch-guide"
 
 export const dynamic = "force-dynamic"
 
@@ -70,7 +70,7 @@ export default async function Home() {
           ]}
         />
       ) : null}
-      <Ladder />
+      <LaunchGuide />
     </>
   )
 }
