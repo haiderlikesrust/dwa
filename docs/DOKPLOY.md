@@ -31,6 +31,12 @@ Use a Dockerfile Application and a managed PostgreSQL 17 database in the same pr
 
 Keep future migrations additive so both web versions can read the schema during rollouts. Rollbacks revert the image only. Add new numbered SQL files instead of modifying applied migrations.
 
+## Detection-only dry run
+
+Create a separate Application from the same Git branch with build target `bot`, a single replica and no public domain. Set DATABASE_URL to the same private Postgres URL as the web service. Set DETECTION_ONLY=true and DRY_RUN=true. Leave wallet secrets unset. SOLANA_RPC_URL defaults to the public mainnet RPC. A dedicated RPC can reduce rate limits.
+
+This mode observes confirmed transactions only. It checks the latest 12 wallet transactions at first startup and then resumes from the saved signature. The dashboard shows the on-chain time, source mint and transaction, and the last completed poll. Estimated BWAM spend is the wallet balance decrease less the transaction fee, which can include rent or transfers. This worker never signs or sends.
+
 ## Optional worker
 
 The Dockerfile includes a separate `bot` target. Leave it undeployed for a dashboard-only installation. For an explicitly authorized dry run, deploy the web service first, then use a separate Application with no domain, one replica, stop-first updates and stop-first rollbacks. Use the bot settings from [the root template](../.env.example), a dedicated test key and the same internal DATABASE_URL. Keep DRY_RUN=true. Never inject bot secrets into the web application.

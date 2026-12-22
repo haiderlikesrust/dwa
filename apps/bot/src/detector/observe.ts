@@ -1,0 +1,212 @@
+import { createDb } from "@echo/db"
+import { BWAM_WALLET, PUMP_PROGRAM, parseBwamCreateFromTx } from "@echo/shared"
+import { PublicKey } from "@solana/web3.js"
+import bs58 from "bs58"
+import { setTimeout as sleep } from "node:timers/promises"
+
+// Deliberately independent of the signing, treasury and transaction sender modules.
+if (
+  process.env.DRY_RUN !== "true" ||
+  !["false", "0"].includes(process.env.KILL_SWITCH ?? "false")
+) {
+  throw new Error("Observer requires DRY_RUN=true and the kill switch off")
+}
+const database = createDb(process.env.DATABASE_URL)
+if (!database.pool) throw new Error("DATABASE_URL required")
+const pool = database.pool
+const wallet = process.env.BWAM_WALLET
+  ? new PublicKey(process.env.BWAM_WALLET)
+  : BWAM_WALLET
+const endpoint =
+  process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com"
+const key = "observer:" + wallet.toBase58()
+const commitment = "confirmed"
+type Signature = { signature: string; err: unknown }
+type Instruction = { programIdIndex: number; accounts: number[]; data: string }
+type Transaction = {
+  slot: number
+  blockTime: number | null
+  transaction: {
+    message: {
+      accountKeys: string[]
+      header: { numRequiredSignatures: number }
+      instructions: Instruction[]
+    }
+  }
+  meta: {
+    err: unknown
+    fee: number
+    preBalances: number[]
+    postBalances: number[]
+    loadedAddresses?: { writable: string[]; readonly: string[] }
+    innerInstructions?: { instructions: Instruction[] }[] | null
+  } | null
+}
+async function rpc<T>(
+  method: "getSignaturesForAddress" | "getTransaction",
+  params: unknown[],
+): Promise<T> {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    signal: AbortSignal.timeout(12000),
+  })
+  if (!response.ok) throw new Error(method + " HTTP " + response.status)
+  const json = (await response.json()) as {
+    result: T
+    error?: { code: number }
+  }
+  if (json.error || !("result" in json))
+    throw new Error(method + " RPC " + json.error?.code)
+  return json.result
+}
+
+function parse(signature: string, tx: Transaction) {
+  const { meta, slot } = tx
+  if (!meta || meta.err) return null
+  const msg = tx.transaction.message
+  const signer = msg.accountKeys.indexOf(wallet.toBase58())
+  if (signer < 0 || signer >= msg.header.numRequiredSignatures) return null
+  const loaded = meta.loadedAddresses
+  const keys = [
+    ...msg.accountKeys,
+    ...(loaded?.writable ?? []),
+    ...(loaded?.readonly ?? []),
+  ]
+  const instructions = [
+    ...msg.instructions,
+    ...(meta.innerInstructions ?? []).flatMap((group) => group.instructions),
+  ]
+    .filter(
+      (ix) =>
+        keys[ix.programIdIndex] === PUMP_PROGRAM.toBase58() &&
+        ix.accounts[5] === signer,
+    )
+    .map((ix) => ({ ...ix, data: bs58.decode(ix.data) }))
+  if (!instructions.length) return null
+  return parseBwamCreateFromTx({
+    signature,
+    slot,
+    meta,
+    pumpProgramId: PUMP_PROGRAM,
+    bwamWallet: wallet,
+    transaction: {
+      message: { accountKeys: keys.map((k) => bs58.decode(k)), instructions },
+    },
+  })
+}
+
+async function recent(cursor?: string) {
+  const records: Signature[] = []
+  let before: string | undefined
+  const limit = cursor ? 1000 : 12
+  for (;;) {
+    const page = await rpc<Signature[]>("getSignaturesForAddress", [
+      wallet.toBase58(),
+      { commitment, limit, until: cursor, before },
+    ])
+    records.push(...page)
+    if (!cursor || page.length < limit) break
+    before = page.at(-1)?.signature
+  }
+  return records.reverse()
+}
+
+async function run() {
+  const db = await pool.connect()
+  db.on("error", () => {
+    console.error("[observer] database disconnected")
+    process.exit(1)
+  })
+  const lock = await db.query(
+    "SELECT pg_try_advisory_lock(hashtext($1)) AS acquired",
+    [key],
+  )
+  if (!lock.rows[0].acquired) throw new Error("Another observer is running")
+  const saved = await db.query(
+    "SELECT value->>'cursor' AS cursor FROM settings WHERE key=$1",
+    [key],
+  )
+  let cursor: string | undefined = saved.rows[0]?.cursor
+  let stopping = false
+  process.once("SIGTERM", () => {
+    stopping = true
+  })
+  process.once("SIGINT", () => {
+    stopping = true
+  })
+  let failures = 0
+  let initial = true
+  console.info("[observer] DRY_RUN=true · detection only ·", wallet.toBase58())
+  while (!stopping) {
+    try {
+      const batch = await recent(cursor)
+      for (const { signature, err } of batch) {
+        if (stopping) break
+        if (!err) {
+          const tx = await rpc<Transaction | null>("getTransaction", [
+            signature,
+            { commitment, encoding: "json", maxSupportedTransactionVersion: 1 },
+          ])
+          if (!tx) throw new Error("Transaction not indexed yet")
+          const event = parse(signature, tx)
+          if (event) {
+            const result = await db.query(
+              `INSERT INTO deploys(bwam_signature,bwam_mint,name,symbol,uri,dev_buy_lamports,status,created_at)
+               SELECT $1,$2,$3,$4,$5,$6,'detected',coalesce(to_timestamp($7),now())
+               WHERE NOT EXISTS (SELECT 1 FROM deploys WHERE bwam_signature=$1 AND status='detected')`,
+              [
+                signature,
+                event.mint,
+                event.name,
+                event.symbol,
+                event.uri,
+                event.devBuyLamports,
+                tx.blockTime,
+              ],
+            )
+            if (result.rowCount)
+              console.info(
+                "[observer] detected",
+                event.mint,
+                "slot",
+                event.slot,
+              )
+          }
+          await sleep(1100)
+        }
+        cursor = signature
+      }
+      await db.query(
+        `INSERT INTO settings(key,value,updated_at) VALUES ($1,$2,now())
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()`,
+        [key, JSON.stringify({ cursor })],
+      )
+      if (failures || initial)
+        console.info(
+          "[observer] caught up",
+          batch.length,
+          "transactions checked",
+        )
+      initial = false
+      failures = 0
+      await sleep(5000)
+    } catch (error) {
+      failures++
+      console.error(
+        "[observer] retry",
+        failures,
+        error instanceof Error ? error.message : "request error",
+      )
+      await sleep(Math.min(60000, 5000 * 2 ** Math.min(failures, 4)))
+    }
+  }
+  db.release(true)
+  await pool.end()
+}
+
+run().catch(() => {
+  console.error("[observer] startup failed")
+  process.exit(1)
+})

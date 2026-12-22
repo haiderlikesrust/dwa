@@ -1,6 +1,8 @@
 import type { PgPool } from "./pool.js"
 
 export interface DeployRow {
+  bwam_mint: string
+  bwam_signature: string
   id: string
   symbol: string
   name: string
@@ -42,7 +44,7 @@ export async function listDeploys(
 ): Promise<DeployRow[]> {
   if (!pool) return []
   const { rows } = await pool.query<DeployRow>(
-    `select id, symbol, name, status, detect_to_send_ms, dev_buy_lamports::text,
+    `select id, bwam_mint, bwam_signature, symbol, name, status, detect_to_send_ms, dev_buy_lamports::text,
             our_mint, created_at
      from deploys
      order by created_at desc

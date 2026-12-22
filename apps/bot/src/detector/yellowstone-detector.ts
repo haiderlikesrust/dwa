@@ -3,6 +3,7 @@ import {
   PUMP_PROGRAM,
   type BwamCreateEvent,
 } from "@echo/shared"
+import bs58 from "bs58"
 import * as YellowstoneGrpc from "@triton-one/yellowstone-grpc"
 import type { SubscribeUpdate } from "@triton-one/yellowstone-grpc"
 import type { PublicKey } from "@solana/web3.js"
@@ -62,7 +63,7 @@ export async function startBwamDetector({
     const info = txWrap.transaction
     const sigBytes = info.signature
     if (!sigBytes) return
-    const signature = Buffer.from(sigBytes).toString("base64")
+    const signature = bs58.encode(sigBytes)
     if (seen.has(signature)) return
 
     const rawTx = info.transaction

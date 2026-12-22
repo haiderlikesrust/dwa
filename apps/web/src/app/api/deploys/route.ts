@@ -13,15 +13,26 @@ export async function GET() {
         treasury: null,
         connected: false,
       })
-    const [rows, treasury] = await Promise.all([
+    const wallet =
+      process.env.BWAM_WALLET || "bwamJzztZsepfkteWRChggmXuiiCQvpLqPietdNfSXa"
+    const [rows, treasury, observer] = await Promise.all([
       listDeploys(pool, 40),
       latestTreasurySnapshot(pool),
+      pool.query<{ updated_at: Date; active: boolean }>(
+        "SELECT updated_at, updated_at > now() - interval '45 seconds' AS active FROM settings WHERE key=$1",
+        ["observer:" + wallet],
+      ),
     ])
     const deploys = rows.map((row) => ({
       ...row,
       dev_buy_lamports: Number(row.dev_buy_lamports),
     }))
-    return NextResponse.json({ deploys, treasury, connected: true })
+    return NextResponse.json({
+      deploys,
+      treasury,
+      connected: true,
+      observer: observer.rows[0] ?? null,
+    })
   } catch {
     return NextResponse.json({ connected: false, deploys: [] }, { status: 503 })
   }

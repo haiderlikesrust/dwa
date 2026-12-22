@@ -4,6 +4,9 @@ set -eu
 case "$1" in
   bot)
     cd apps/bot
+    if [ "${DETECTION_ONLY:-false}" = true ]; then
+      exec node dist/detector/observe.js
+    fi
     exec node dist/main.js
     ;;
   web)

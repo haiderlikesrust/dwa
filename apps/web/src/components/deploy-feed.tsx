@@ -7,6 +7,7 @@ import { Icon, Stats } from "./icon"
 
 type Feed = {
   connected: boolean
+  observer?: { updated_at: string; active: boolean } | null
   treasury: (Omit<TreasuryRow, "recorded_at"> & { recorded_at: string }) | null
   deploys: (Omit<DeployRow, "created_at" | "dev_buy_lamports"> & {
     created_at: string
@@ -57,10 +58,18 @@ export function DeployFeed() {
   const matches = rows.filter(
     (r) =>
       (!status || r.status === status) &&
-      ("$" + r.symbol + " " + r.name + " " + (r.our_mint || ""))
+      (
+        "$" +
+        r.symbol +
+        " " +
+        r.name +
+        " " +
+        ((r.our_mint || "") + " " + r.bwam_mint)
+      )
         .toLowerCase()
         .includes(term),
   )
+  const showTrading = rows.some((row) => row.status !== "detected")
   const state = paused
     ? "Paused"
     : failed
@@ -101,6 +110,21 @@ export function DeployFeed() {
         <p className="snapshot">
           Snapshot {new Date(t.recorded_at).toLocaleString()} · Daily spend{" "}
           {lamportsToSol(t.daily_spent_lamports)} SOL
+        </p>
+      )}
+      {data?.observer && (
+        <p className="snapshot">
+          <strong>BWAM detector · Dry run</strong>
+          {" · "}
+          {paused
+            ? "Updates paused"
+            : failed
+              ? "Connection lost"
+              : data.observer.active
+                ? "Monitoring"
+                : "Check overdue"}
+          {" · Last scan "}
+          {new Date(data.observer.updated_at).toISOString().slice(11, 19)} UTC
         </p>
       )}
       <section className="panel">
@@ -144,45 +168,76 @@ export function DeployFeed() {
                 <tr>
                   <th>Token</th>
                   <th>Status</th>
-                  <th>Dev buy</th>
-                  <th>Latency</th>
+                  <th>BWAM spend (est.)</th>
+                  <th>Source</th>
                   <th>Time (UTC)</th>
                   <th>Mint</th>
+                  {showTrading && (
+                    <>
+                      <th>Dev buy</th>
+                      <th>Latency</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {matches.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <strong>${r.symbol}</strong> {r.name}
-                    </td>
-                    <td>
-                      <span className={r.status}>
-                        {r.status.replaceAll("_", " ")}
-                      </span>
-                    </td>
-                    <td>{lamportsToSol(r.dev_buy_lamports)} SOL</td>
-                    <td>
-                      {r.detect_to_send_ms == null
-                        ? "—"
-                        : r.detect_to_send_ms + " ms"}
-                    </td>
-                    <td>{r.created_at.slice(0, 19).replace("T", " ")}</td>
-                    <td>
-                      {r.our_mint ? (
+                {matches.map((r) => {
+                  const mint = r.our_mint || r.bwam_mint
+                  return (
+                    <tr key={r.id}>
+                      <td>
+                        <strong>${r.symbol}</strong> {r.name}
+                      </td>
+                      <td>
+                        <span className={r.status}>
+                          {r.status.replaceAll("_", " ")}
+                        </span>
+                      </td>
+                      <td>
+                        {r.status === "detected"
+                          ? lamportsToSol(r.dev_buy_lamports) + " SOL"
+                          : "—"}
+                      </td>
+                      <td>
                         <a
-                          href={"https://solscan.io/token/" + r.our_mint}
+                          href={"https://solscan.io/tx/" + r.bwam_signature}
                           target="_blank"
                           rel="noreferrer"
                         >
-                          Solscan ↗
+                          Transaction ↗
                         </a>
-                      ) : (
-                        "—"
+                      </td>
+                      <td>{r.created_at.slice(0, 19).replace("T", " ")}</td>
+                      <td>
+                        {mint ? (
+                          <a
+                            href={"https://solscan.io/token/" + mint}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {mint.slice(0, 5)}…{mint.slice(-4)} ↗
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      {showTrading && (
+                        <>
+                          <td>
+                            {r.status === "detected"
+                              ? "—"
+                              : lamportsToSol(r.dev_buy_lamports) + " SOL"}
+                          </td>
+                          <td>
+                            {r.detect_to_send_ms == null
+                              ? "—"
+                              : r.detect_to_send_ms + " ms"}
+                          </td>
+                        </>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
