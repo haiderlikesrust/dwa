@@ -1,16 +1,15 @@
 "use client"
 
 import Link from "next/link"
-import { Icon } from "./icon"
+import type { HomeStats } from "@/lib/db"
+import { lamportsToSol, compactSupply } from "@/lib/utils"
+import { Icon, Stats } from "./icon"
 import { LaunchResult, ProfitSummary, type LaunchProfit, type Report } from "./profit"
 import { useEffect, useState } from "react"
 import { Minus, Plus } from "lucide-react"
 
 const guide = [
-  [
-    "Watch for launches",
-    "DWAM monitors the BWAM wallet for new tokens created on pump.fun.",
-  ],
+  ["Watch for launches", "DWAM monitors the BWAM wallet for new tokens created on pump.fun."],
   [
     "Mirror the token",
     "Each mirror gets a separate mint with the original metadata. The initial buy is limited by the available treasury budget.",
@@ -35,7 +34,7 @@ type Launch = {
   status: string
 }
 
-function LaunchList() {
+function LaunchList({ onStats }: { onStats: (stats: HomeStats) => void }) {
   const [report, setReport] = useState<Report | null>(null)
   const [rows, setRows] = useState<Launch[]>()
   const [failed, setFailed] = useState(false)
@@ -56,6 +55,7 @@ function LaunchList() {
         const data = await res.json()
         if (!data.connected) throw new Error()
         if (stopped) return
+        if (data.stats) onStats(data.stats)
         setReport(data.profit)
         setRows(data.deploys.filter((row: Launch) => row.status === "detected").slice(0, 4))
         setActive(data.observer?.active === true)
@@ -75,7 +75,7 @@ function LaunchList() {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [])
+  }, [onStats])
 
   return (
     <aside className="launches" aria-label="Recent BWAM launches">
@@ -86,60 +86,112 @@ function LaunchList() {
         </small>
       </div>
       {rows && <ProfitSummary report={report} offline={failed || !active} />}
-      {rows?.length ? rows.map((row) => {
-        const minutes = Math.max(0, Math.floor((now - Date.parse(row.created_at)) / 60000))
-        const age = minutes < 1 ? "Just now" : minutes < 60 ? minutes + "m ago" :
-          minutes < 1440 ? Math.floor(minutes / 60) + "h ago" : Math.floor(minutes / 1440) + "d ago"
-        const mint = row.bwam_mint
-        return (
-          <a key={row.bwam_signature} className="launch-row"
-            href={"https://solscan.io/tx/" + row.bwam_signature}
-            target="_blank" rel="noreferrer" title={"View " + row.name + " on Solscan"}>
-            <span className="token-letter" style={{ backgroundColor: "hsl(" + (174 + mint.charCodeAt(0) % 108) + " 80% 94%)" }} aria-hidden="true">
-              {Array.from(row.symbol)[0]?.toUpperCase()}
-            </span>
-            <span className="token-info">
-              <b dir="auto">${row.symbol}</b>
-              <small>{mint.slice(0, 4)}…{mint.slice(-3)} · {age}</small>
-            </span>
-            <LaunchResult trade={row.profit} report={report} />
-            <Icon name="external" />
-          </a>
-        )
-      }) : (
-        <p className="launch-empty">{failed ? "Feed unavailable. Retrying…" : rows ? "Waiting for the first launch." : "Loading recent launches…"}</p>
+      {rows?.length ? (
+        rows.map((row) => {
+          const minutes = Math.max(0, Math.floor((now - Date.parse(row.created_at)) / 60000))
+          const age =
+            minutes < 1
+              ? "Just now"
+              : minutes < 60
+                ? minutes + "m ago"
+                : minutes < 1440
+                  ? Math.floor(minutes / 60) + "h ago"
+                  : Math.floor(minutes / 1440) + "d ago"
+          const mint = row.bwam_mint
+          return (
+            <a
+              key={row.bwam_signature}
+              className="launch-row"
+              href={"https://solscan.io/tx/" + row.bwam_signature}
+              target="_blank"
+              rel="noreferrer"
+              title={"View " + row.name + " on Solscan"}
+            >
+              <span
+                className="token-letter"
+                style={{
+                  backgroundColor: "hsl(" + (174 + (mint.charCodeAt(0) % 108)) + " 80% 94%)",
+                }}
+                aria-hidden="true"
+              >
+                {Array.from(row.symbol)[0]?.toUpperCase()}
+              </span>
+              <span className="token-info">
+                <b dir="auto">${row.symbol}</b>
+                <small>
+                  {mint.slice(0, 4)}…{mint.slice(-3)} · {age}
+                </small>
+              </span>
+              <LaunchResult trade={row.profit} report={report} />
+              <Icon name="external" />
+            </a>
+          )
+        })
+      ) : (
+        <p className="launch-empty">
+          {failed
+            ? "Feed unavailable. Retrying…"
+            : rows
+              ? "Waiting for the first launch."
+              : "Loading recent launches…"}
+        </p>
       )}
-      <Link href="/dashboard" className="launch-all">View all launches <Icon name="arrow" /></Link>
+      <Link href="/dashboard" className="launch-all">
+        View all launches <Icon name="arrow" />
+      </Link>
     </aside>
   )
 }
 
-export function LaunchGuide() {
+export function LaunchGuide({ initialStats }: { initialStats: HomeStats | null }) {
+  const [stats, setStats] = useState(initialStats)
   const [expanded, setExpanded] = useState<number | null>(0)
   return (
-    <section id="how">
-      <div>
-        <h2>How it works</h2>
-        {guide.map(([title, body], i) => (
-          <div className="entry" key={title}>
-            <h3>
-              <button
-                aria-expanded={expanded === i}
-                aria-controls={"guide-" + i}
-                onClick={() => setExpanded(expanded === i ? null : i)}
-              >
-                <span>0{i + 1}</span>
-                {title}
-                {expanded === i ? <Minus size={18} /> : <Plus size={18} />}
-              </button>
-            </h3>
-            <p id={"guide-" + i} hidden={expanded !== i}>
-              {body}
-            </p>
-          </div>
-        ))}
-      </div>
-      <LaunchList />
-    </section>
+    <>
+      {stats && (
+        <Stats
+          items={[
+            ["layers", "Deploys tracked", stats.count.toLocaleString("en-US")],
+            [
+              "wallet",
+              "Dev buy budget",
+              stats.budget === null ? "—" : lamportsToSol(stats.budget),
+              "SOL",
+            ],
+            ["flame", "Buyback spend", lamportsToSol(stats.spent), "SOL"],
+            [
+              "supply",
+              "Supply burned",
+              compactSupply(stats.burned),
+              stats.percent ? "$DWAM · " + stats.percent : "$DWAM",
+            ],
+          ]}
+        />
+      )}
+      <section id="how">
+        <div>
+          <h2>How it works</h2>
+          {guide.map(([title, body], i) => (
+            <div className="entry" key={title}>
+              <h3>
+                <button
+                  aria-expanded={expanded === i}
+                  aria-controls={"guide-" + i}
+                  onClick={() => setExpanded(expanded === i ? null : i)}
+                >
+                  <span>0{i + 1}</span>
+                  {title}
+                  {expanded === i ? <Minus size={18} /> : <Plus size={18} />}
+                </button>
+              </h3>
+              <p id={"guide-" + i} hidden={expanded !== i}>
+                {body}
+              </p>
+            </div>
+          ))}
+        </div>
+        <LaunchList onStats={setStats} />
+      </section>
+    </>
   )
 }

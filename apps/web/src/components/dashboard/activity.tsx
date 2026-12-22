@@ -215,9 +215,15 @@ export function ActivityList({
     .filter((r) => {
       if (
         find &&
-        !["$" + r.symbol, r.name, r.sourceMint, r.mint, r.tx, r.sourceTx].some((k) =>
-          k?.toLowerCase().includes(find),
-        )
+        ![
+          "$" + r.symbol,
+          r.name,
+          r.sourceMint,
+          r.mint,
+          r.tx,
+          r.sourceTx,
+          ...r.sales.map((s) => s.signature),
+        ].some((k) => k?.toLowerCase().includes(find))
       )
         return false
       if (!filter) return true
@@ -236,20 +242,28 @@ export function ActivityList({
     })
   const last = Math.max(0, Math.ceil(results.length / sizes) - 1)
   const current = Math.min(page, last)
-  const header = (key: Sort, label: string) => (
+  const header = (key: Sort, label: string, compact?: string) => (
     <th
       key={key}
       className={"col-" + key}
       aria-sort={sort === key ? (desc ? "descending" : "ascending") : "none"}
     >
       <button
+        aria-label={label}
         onClick={() => {
           setSort(key)
           setDesc(sort === key ? !desc : true)
           setPage(0)
         }}
       >
-        {label}
+        {compact ? (
+          <>
+            <span className="sort-full">{label}</span>
+            <span className="sort-short">{compact}</span>
+          </>
+        ) : (
+          label
+        )}
         {sort === key ? desc ? <ArrowDown size={14} /> : <ArrowUp size={14} /> : null}
       </button>
     </th>
@@ -306,10 +320,10 @@ export function ActivityList({
             <thead>
               <tr>
                 <th>Token</th>
-                {header("at", "Launch · UTC")}
+                {header("at", "Launch · UTC", "UTC")}
                 {header("spend", view === "bwam" ? "Spend (est.)" : "Dev buy")}
                 {header(deploy ? "latency" : "sales", deploy ? "Send time" : "Sales")}
-                {deploy ? <th>Status</th> : header("pnl", "Day P&L (est.)")}
+                {deploy ? <th>Status</th> : header("pnl", "Day P&L (est.)", "P&L (est.)")}
                 <th aria-label="Details" />
               </tr>
             </thead>

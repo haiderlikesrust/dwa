@@ -549,6 +549,9 @@
   max-width: 150px;
   font-weight: 600;
 }
+.sort-short {
+  display: none;
+}
 .activity-table {
   table-layout: fixed;
 }
@@ -1015,6 +1018,8 @@
     font-size: 11px;
   }
   .activity-table td.col-at small {
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 9px;
   }
   .activity-table .result strong,
@@ -1050,6 +1055,22 @@
     display: none;
   }
 }
+@media (max-width: 540px) {
+  .sort-full {
+    display: none;
+  }
+  .sort-short {
+    display: inline;
+  }
+  .activity-table td.col-pnl {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tools select {
+    max-width: 44%;
+    padding-inline: 4px;
+  }
+}
 @media (max-width: 390px) {
   .activity-table .monogram {
     display: none;
@@ -1060,7 +1081,7 @@
   }
   .activity-table th:first-child,
   .activity-table td:first-child {
-    width: 36%;
+    width: 33%;
   }
   .activity-table th button {
     gap: 1px;

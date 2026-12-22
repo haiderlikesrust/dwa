@@ -1,21 +1,13 @@
 import Link from "next/link"
-import { countDeploys, latestTreasurySnapshot, burnReport } from "@echo/db"
-import { getServerDb, mainMint } from "@/lib/db"
-import { lamportsToSol, compactSupply } from "@/lib/utils"
-import { Icon, Stats } from "@/components/icon"
+import { getServerDb, homeStats } from "@/lib/db"
+import { Icon } from "@/components/icon"
 import { LaunchGuide } from "@/components/launch-guide"
 
 export const dynamic = "force-dynamic"
 
 export default async function Home() {
   const pool = getServerDb()
-  const stats = pool
-    ? await Promise.all([
-        countDeploys(pool),
-        latestTreasurySnapshot(pool),
-        burnReport(pool, mainMint(), 0),
-      ]).catch(() => null)
-    : null
+  const totals = pool ? await homeStats(pool).catch(() => null) : null
   return (
     <>
       <section className="hero">
@@ -54,25 +46,7 @@ export default async function Home() {
           ))}
         </svg>
       </section>
-      {stats ? (
-        <Stats
-          items={[
-            ["layers", "Deploys tracked", stats[0].toLocaleString("en-US")],
-            [
-              "wallet",
-              "Dev buy budget",
-              stats[1]
-                ? lamportsToSol(stats[1].available_for_dev_buy_lamports)
-                : "—",
-              "SOL",
-            ],
-            ["flame", "Buyback spend", lamportsToSol(stats[2].spent), "SOL"],
-            ["supply", "Supply burned", compactSupply(stats[2].units),
-              stats[2].percent ? "$DWAM · " + stats[2].percent : "$DWAM"],
-          ]}
-        />
-      ) : null}
-      <LaunchGuide />
+      <LaunchGuide initialStats={totals?.stats ?? null} />
     </>
   )
 }

@@ -73,9 +73,11 @@ function Curve({
         className="plot-area"
         onPointerMove={inspect}
         onPointerDown={inspect}
-        onPointerLeave={() => setCursor(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== "touch") setCursor(null)
+        }}
         onBlur={() => setCursor(null)}
-        onFocus={() => setCursor(points.length - 1)}
+        onFocus={() => setCursor((current) => current ?? points.length - 1)}
         onKeyDown={(e) => {
           if (e.key === "Escape") return setCursor(null)
           if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return

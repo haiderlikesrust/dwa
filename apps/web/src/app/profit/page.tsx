@@ -23,7 +23,7 @@ export default async function ProfitPage({ searchParams }: { searchParams: { day
     .filter(([, row]) => row.today !== null)
     .sort((a, b) => b[1].lastSale.localeCompare(a[1].lastSale))
   return (
-    <div className="inner">
+    <div className="inner breakdown">
       <Link href="/dashboard" className="kicker">← Dashboard</Link>
       <h1>Daily breakdown</h1>
       <form className="pnl-date" action="/profit">
@@ -34,12 +34,12 @@ export default async function ProfitPage({ searchParams }: { searchParams: { day
       <ProfitSummary report={report} breakdown />
       <p className="snapshot">
         Snapshot at {new Date().toISOString().slice(11, 19)} UTC · Matched pump.fun sales only.
-        {data?.unmatched ? " Excluded " + data.unmatched + " launches with incomplete records." : ""}
+        {data?.unmatched ? " Excluded " + data.unmatched + (data.unmatched === 1 ? " launch" : " launches") + " with incomplete records." : ""}
       </p>
       <section className="panel">
         {rows.length && report ? (
           <div className="scroll">
-            <table>
+            <table className="profit-history">
               <thead><tr><th>BWAM launch</th><th>Day P&amp;L (est.)</th><th>Last sale · UTC</th><th>Source</th></tr></thead>
               <tbody>{rows.map(([mint, row]) => (
                 <tr key={mint}>
@@ -49,7 +49,7 @@ export default async function ProfitPage({ searchParams }: { searchParams: { day
                     </a>
                   </td>
                   <td><Money amount={Number(row.today)} report={report} /></td>
-                  <td>{row.lastSale.slice(11, 19)}</td>
+                  <td><span className="mobile-caption">Last sale · UTC </span>{row.lastSale.slice(11, 19)}</td>
                   <td>
                     <a href={"https://solscan.io/tx/" + row.launch} target="_blank" rel="noreferrer">Launch ↗</a>
                     <details className="pnl-sales">

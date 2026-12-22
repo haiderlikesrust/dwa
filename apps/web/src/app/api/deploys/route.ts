@@ -1,7 +1,7 @@
 import { solPrice } from "@/lib/sol-price"
-import { latestTreasurySnapshot, listDeploys, loadProfit } from "@echo/db"
+import { listDeploys, loadProfit } from "@echo/db"
 import { NextResponse } from "next/server"
-import { getServerDb } from "@/lib/db"
+import { getServerDb, homeStats } from "@/lib/db"
 
 export const dynamic = "force-dynamic"
 
@@ -16,9 +16,9 @@ export async function GET() {
       })
     const wallet =
       process.env.BWAM_WALLET || "bwamJzztZsepfkteWRChggmXuiiCQvpLqPietdNfSXa"
-    const [rows, treasury, observer] = await Promise.all([
+    const [rows, totals, observer] = await Promise.all([
       listDeploys(pool, 40),
-      latestTreasurySnapshot(pool),
+      homeStats(pool),
       pool.query<{ updated_at: Date; active: boolean }>(
         "SELECT updated_at, updated_at > now() - interval '45 seconds' AS active FROM settings WHERE key=$1",
         ["observer:" + wallet],
@@ -38,7 +38,8 @@ export async function GET() {
     })
     return NextResponse.json({
       deploys,
-      treasury,
+      treasury: totals.treasury,
+      stats: totals.stats,
       connected: true,
       profit: report ? {
         day: report.day,

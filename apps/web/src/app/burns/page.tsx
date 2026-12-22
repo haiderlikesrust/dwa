@@ -52,7 +52,7 @@ export default async function Burns() {
         </div>
         {rows.length ? (
           <div className="scroll">
-            <table>
+            <table className="burn-history">
               <thead>
                 <tr>
                   <th>Time (UTC)</th>
@@ -69,7 +69,7 @@ export default async function Burns() {
                       {r.created_at
                         .toISOString()
                         .slice(0, 16)
-                        .replace("T", " ")}
+                        .replace("T", " ")}<span className="mobile-caption"> UTC</span>
                     </td>
                     <td>
                       <a
@@ -80,8 +80,8 @@ export default async function Burns() {
                         {r.mint.slice(0, 6)}…{r.mint.slice(-5)} ↗
                       </a>
                     </td>
-                    <td>{r.amount ?? "—"}</td>
-                    <td>{lamportsToSol(r.lamports_spent)}</td>
+                    <td><span className="mobile-caption">Tokens burned</span>{r.amount ?? "—"}</td>
+                    <td><span className="mobile-caption">SOL spent</span>{lamportsToSol(r.lamports_spent)}</td>
                     <td>
                       {r.signature ? (
                         <a

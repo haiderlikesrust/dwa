@@ -68,7 +68,7 @@ export function NavLinks({
             href={href === "/" ? "/#top" : href}
             onClick={() => setOpen(false)}
             aria-current={
-              (onGuide ? "/#how" : path) === href ? "page" : undefined
+              (onGuide ? "/#how" : path === "/profit" ? "/dashboard" : path) === href ? "page" : undefined
             }
           >
             <Icon aria-hidden="true" size={17} strokeWidth={1.85} />

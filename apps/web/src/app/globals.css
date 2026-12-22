@@ -757,3 +757,51 @@ tr:hover {
   .stats.four dd { margin-top: 4px; font-size: 19px }
   .stats.four dd small { font-size: 11px }
 }
+
+.mobile-caption { display: none }
+@media (max-width: 680px) {
+  .inner h1 { font-size: clamp(29px, 8vw, 42px); margin-bottom: 24px }
+  .breakdown .pnl-date {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 10px;
+  }
+  .pnl-date label { grid-column: 1 / -1 }
+  .pnl-date input { width: 100%; min-width: 0; color: var(--ink) }
+  .mobile-caption { display: inline; font-size: 12px; color: var(--muted) }
+  :is(.profit-history, .burn-history) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .profit-history, .burn-history, :is(.profit-history, .burn-history) tbody { display: block; width: 100% }
+  :is(.profit-history, .burn-history) tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 16px;
+    align-items: start;
+  }
+  :is(.profit-history, .burn-history) tr + tr { border-top: 1px solid var(--line) }
+  :is(.profit-history, .burn-history) td { padding: 0; border: none; font-size: 13px }
+  :is(.profit-history, .burn-history) td:nth-child(even) { text-align: right }
+  .profit-history td:nth-child(3) { color: var(--muted); font-size: 12px }
+  .profit-history .mobile-caption { display: block }
+  .profit-history td:last-child { display: flex; flex-wrap: wrap; gap: 5px 12px; justify-content: flex-end }
+  .profit-history .pnl-sales { margin: 0; font-size: 13px }
+  .profit-history .pnl-sales summary { margin-left: auto }
+  .burn-history tr { border-top: 1px solid var(--line) }
+  .burn-history td:first-child { grid-column: 1 / -1; color: var(--muted) }
+  .burn-history td:nth-child(2) { grid-row: 3; text-align: left }
+  .burn-history td:last-child { text-align: right }
+  .burn-history td:is(:nth-child(3), :nth-child(4)) { white-space: normal; overflow-wrap: anywhere }
+  .burn-history td:is(:nth-child(3), :nth-child(4)) .mobile-caption { display: block }
+}
+@media (max-width: 350px) {
+  .actions { gap: 10px }
+  .actions .button { font-size: 12px; white-space: nowrap }
+  .actions .button:first-child { padding-inline: 12px }
+  .actions .button svg { display: none }
+}
