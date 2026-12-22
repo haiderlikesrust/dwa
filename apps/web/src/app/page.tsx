@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { getServerDb, homeStats } from "@/lib/db"
 import { Icon } from "@/components/icon"
-import { LaunchGuide } from "@/components/launch-guide"
+import { HomeActivity } from "@/components/home-activity"
 
 export const dynamic = "force-dynamic"
 
@@ -46,7 +46,7 @@ export default async function Home() {
           ))}
         </svg>
       </section>
-      <LaunchGuide initialStats={totals?.stats ?? null} />
+      <HomeActivity initialStats={totals?.stats ?? null} />
     </>
   )
 }

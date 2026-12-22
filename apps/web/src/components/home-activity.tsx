@@ -6,23 +6,7 @@ import { lamportsToSol, compactSupply } from "@/lib/utils"
 import { Icon, Stats } from "./icon"
 import { LaunchResult, ProfitSummary, type LaunchProfit, type Report } from "./profit"
 import { useEffect, useState } from "react"
-import { Minus, Plus } from "lucide-react"
-
-const guide = [
-  ["Watch for launches", "DWAM monitors the BWAM wallet for new tokens created on pump.fun."],
-  [
-    "Mirror the token",
-    "Each mirror gets a separate mint with the original metadata. The initial buy is limited by the available treasury budget.",
-  ],
-  [
-    "Sell in stages",
-    "The default strategy sells 25% of the original position at 1.5×, another 25% at 2× and the remaining 50% at 3×.",
-  ],
-  [
-    "Buy back and burn",
-    "When a main token is configured, the bot uses eligible proceeds to buy it and burn the purchased tokens.",
-  ],
-]
+import { LaunchFlow } from "./launch-flow"
 
 type Launch = {
   profit: LaunchProfit | null
@@ -143,9 +127,18 @@ function LaunchList({ onStats }: { onStats: (stats: HomeStats) => void }) {
   )
 }
 
-export function LaunchGuide({ initialStats }: { initialStats: HomeStats | null }) {
+export function HomeActivity({ initialStats }: { initialStats: HomeStats | null }) {
   const [stats, setStats] = useState(initialStats)
-  const [expanded, setExpanded] = useState<number | null>(0)
+
+  useEffect(() => {
+    // Keep bookmarks to the old homepage section working.
+    function followBookmark() {
+      if (location.hash === "#how") location.replace("/how-it-works")
+    }
+    followBookmark()
+    window.addEventListener("hashchange", followBookmark)
+    return () => window.removeEventListener("hashchange", followBookmark)
+  }, [])
   return (
     <>
       {stats && (
@@ -168,27 +161,17 @@ export function LaunchGuide({ initialStats }: { initialStats: HomeStats | null }
           ]}
         />
       )}
-      <section id="how">
-        <div>
-          <h2>How it works</h2>
-          {guide.map(([title, body], i) => (
-            <div className="entry" key={title}>
-              <h3>
-                <button
-                  aria-expanded={expanded === i}
-                  aria-controls={"guide-" + i}
-                  onClick={() => setExpanded(expanded === i ? null : i)}
-                >
-                  <span>0{i + 1}</span>
-                  {title}
-                  {expanded === i ? <Minus size={18} /> : <Plus size={18} />}
-                </button>
-              </h3>
-              <p id={"guide-" + i} hidden={expanded !== i}>
-                {body}
-              </p>
-            </div>
-          ))}
+      <section className="home-activity">
+        <div className="home-explainer">
+          <LaunchFlow />
+          <h2>From launch to burn</h2>
+          <p>
+            See how DWAM picks a budget for each launch, sells in stages and tracks the $DWAM it
+            burns.
+          </p>
+          <Link href="/how-it-works">
+            How it works <Icon name="arrow" />
+          </Link>
         </div>
         <LaunchList onStats={setStats} />
       </section>

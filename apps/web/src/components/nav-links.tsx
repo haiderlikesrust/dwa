@@ -17,38 +17,22 @@ export function NavLinks({
   const root = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [copy, setCopy] = useState("Copy address")
-  const [onGuide, setGuide] = useState(false)
+  const activePath = path === "/profit" ? "/dashboard" : path
   useEffect(() => {
-    function update() {
-      const guide = document.getElementById("how")
-      setGuide(
-        !!guide &&
-          (guide.getBoundingClientRect().top <=
-            (document.querySelector("header")?.offsetHeight ?? 0) + 38 ||
-            (window.scrollY > 0 &&
-              window.scrollY + window.innerHeight >=
-                document.body.scrollHeight - 2)),
-      )
-    }
     function outside(e: Event) {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false)
     }
-    update()
     setOpen(false)
     document.addEventListener("pointerdown", outside)
     document.addEventListener("focusin", outside)
     document.addEventListener("keydown", key)
-    window.addEventListener("scroll", update)
-    window.addEventListener("resize", update)
     return () => {
       document.removeEventListener("pointerdown", outside)
       document.removeEventListener("focusin", outside)
       document.removeEventListener("keydown", key)
-      window.removeEventListener("scroll", update)
-      window.removeEventListener("resize", update)
     }
   }, [path])
   async function copyAddress() {
@@ -67,9 +51,7 @@ export function NavLinks({
             key={href}
             href={href === "/" ? "/#top" : href}
             onClick={() => setOpen(false)}
-            aria-current={
-              (onGuide ? "/#how" : path === "/profit" ? "/dashboard" : path) === href ? "page" : undefined
-            }
+            aria-current={activePath === href ? "page" : undefined}
           >
             <Icon aria-hidden="true" size={17} strokeWidth={1.85} />
             {label}
