@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import {
   CalendarDays,
   ChevronLeft,
@@ -196,25 +196,18 @@ export function DeployFeed() {
         </p>
       )}
       {snapshot ? (
-        <>
+        <Fragment key={view + date}>
           {view === "deploys" ? (
             <DeployStats rows={rows} data={snapshot} />
           ) : (
             <Analytics
-              key={view + date}
               data={snapshot}
               rows={rows}
               own={view === "profits"}
               pick={setSelected}
             />
           )}
-          <ActivityList
-            key={view + date}
-            data={snapshot}
-            view={view}
-            rows={rows}
-            pick={setSelected}
-          />
+          <ActivityList data={snapshot} view={view} rows={rows} pick={setSelected} />
           {view === "bwam" && <BurnStrip data={snapshot} />}
           <div className="dash-foot">
             <span>
@@ -235,7 +228,7 @@ export function DeployFeed() {
               close={() => setSelected(null)}
             />
           )}
-        </>
+        </Fragment>
       ) : (
         !failed && (
           <div className="dash-loading" role="status">
