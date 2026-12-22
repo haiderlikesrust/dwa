@@ -71,6 +71,8 @@ export async function startBwamDetector({
     if (!rawTx?.message) return
 
     const accountKeys = collectAccountKeys(rawTx.message, meta)
+    const signer = accountKeys.findIndex((key) => Buffer.from(key).equals(bwamWallet.toBuffer()))
+    if (meta?.err || signer < 0 || signer >= (rawTx.message.header?.numRequiredSignatures ?? 0)) return
     const instructions = (rawTx.message.instructions ?? []).map((ix) => ({
       programIdIndex: ix.programIdIndex,
       accounts: [...(ix.accounts ?? [])],
@@ -120,7 +122,9 @@ export async function startBwamDetector({
       bwamCreates: {
         vote: false,
         failed: false,
-        accountInclude: [bwamWallet.toBase58(), PUMP_PROGRAM.toBase58()],
+        accountInclude: [bwamWallet.toBase58()],
+        accountRequired: [PUMP_PROGRAM.toBase58()],
+        accountExclude: [],
       },
     },
     transactionsStatus: {},

@@ -139,6 +139,13 @@ async function run() {
   let failures = 0
   let initial = true
   console.info("[observer] DRY_RUN=true · detection only ·", wallet.toBase58())
+  async function checkpoint() {
+    await db.query(
+      "INSERT INTO settings(key,value,updated_at) VALUES ($1,$2,now()) " +
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()",
+      [key, JSON.stringify({ cursor })],
+    )
+  }
   while (!stopping) {
     try {
       const batch = await recent(cursor)
@@ -177,12 +184,9 @@ async function run() {
           await sleep(1100)
         }
         cursor = signature
+        if (batch.length > 1) await checkpoint()
       }
-      await db.query(
-        `INSERT INTO settings(key,value,updated_at) VALUES ($1,$2,now())
-         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()`,
-        [key, JSON.stringify({ cursor })],
-      )
+      await checkpoint()
       if (failures || initial)
         console.info(
           "[observer] caught up",

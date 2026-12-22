@@ -24,6 +24,6 @@ export const BRAND = {
 
 /** Helius Sender tip accounts (rotate for load spread) */
 export const HELIUS_SENDER_TIP_ACCOUNTS = [
-  "HrZr3Jq9cLFYQ9uBCkryzWwa14mmvyD6bgq5Sm9QqBu2",
-  "Gf7Qp7NnyZ3Lae2iC7Sb1eH9Q6R6T85HJY3gBZHKdBwH",
+  "4ACfpUFoaSD9bfPdeu6DBt89gB6ENTeHBXCAi87NhDEE",
+  "D2L6yPZ2FmmmTKPgzaMKdhu6EWZcTpLy1Vhx8uvZe7NZ",
 ] as const

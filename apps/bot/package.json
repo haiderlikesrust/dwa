@@ -8,7 +8,7 @@
     "dev": "tsx watch src/start.ts",
     "start": "node dist/start.js",
     "lint": "eslint src",
-    "test": "node --test test/creator-claims.test.mjs test/treasury.test.mjs"
+    "test": "node --test test/creator-claims.test.mjs test/treasury.test.mjs test/sender.test.mjs"
   },
   "dependencies": {
     "@echo/db": "workspace:*",

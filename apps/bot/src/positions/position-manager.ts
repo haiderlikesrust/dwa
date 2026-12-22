@@ -6,16 +6,18 @@ import {
   shouldTriggerLadderStep,
   type SellLadderStep,
 } from "@echo/shared"
+import { payerDelta } from "../sender/receipt.js"
 import BN from "bn.js"
 import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token"
 import type { Connection, Keypair, PublicKey } from "@solana/web3.js"
-import { sendViaHeliusSender } from "../sender/helius-sender.js"
+import { sendViaHeliusSender, UnknownOutcome } from "../sender/helius-sender.js"
 
 export interface OpenPosition {
   mint: PublicKey
   tokenAmount: bigint
   originalTokenAmount: bigint
   costBasisLamports: bigint
+  paused?: boolean
   remainingPercent: number
   ladderStepIndex: number
   realizedProfitLamports: bigint
@@ -78,6 +80,7 @@ export function createPositionManager({
     try {
       for (const pos of positions.values()) {
         if (
+          pos.paused ||
           pos.remainingPercent <= 0 ||
           pos.ladderStepIndex >= sellLadder.length
         )
@@ -85,6 +88,7 @@ export function createPositionManager({
         try {
           await trySellStep(pos)
         } catch (err) {
+          if (err instanceof UnknownOutcome) pos.paused = true
           console.error("[sell] failed", pos.mint.toBase58(), err)
         }
       }
@@ -151,8 +155,9 @@ export function createPositionManager({
       quoteTokenProgram: sellState.quoteTokenProgram,
     })
 
+    let signature: string | undefined
     if (!dryRun) {
-      await sendViaHeliusSender({
+      signature = await sendViaHeliusSender({
         connection,
         payer,
         instructions,
@@ -172,7 +177,10 @@ export function createPositionManager({
     pos.tokenAmount -= sellAmount
     pos.ladderStepIndex += 1
 
-    const profit = currentValue > costPortion ? currentValue - costPortion : 0n
+    // Advance the confirmed sale even if the receipt is not yet indexed.
+    if (!signature) return
+    const proceeds = await payerDelta(connection, signature)
+    const profit = proceeds > costPortion ? proceeds - costPortion : 0n
     pos.realizedProfitLamports += profit
     if (profit > 0n) await onSellProfit(profit)
   }

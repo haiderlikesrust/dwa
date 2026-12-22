@@ -1,3 +1,4 @@
+import bs58 from "bs58"
 import { HELIUS_SENDER_TIP_ACCOUNTS } from "@echo/shared"
 import {
   ComputeBudgetProgram,
@@ -53,7 +54,7 @@ export async function sendViaHeliusSender({
     tipIx,
   ]
   const allIxs = [...budgetIxs, ...instructions]
-  const { blockhash } = await connection.getLatestBlockhash("processed")
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed")
   const message = new TransactionMessage({
     payerKey: payer.publicKey,
     recentBlockhash: blockhash,
@@ -65,9 +66,8 @@ export async function sendViaHeliusSender({
   )
   tx.sign([payer, ...extraSigners])
   const encoded = Buffer.from(tx.serialize()).toString("base64")
-  const url = heliusApiKey
-    ? `${senderUrl}?api-key=${heliusApiKey}`
-    : senderUrl
+  const url = new URL(senderUrl)
+  if (heliusApiKey) url.searchParams.set("api-key", heliusApiKey)
   const body = {
     jsonrpc: "2.0",
     id: Date.now().toString(),
@@ -77,28 +77,28 @@ export async function sendViaHeliusSender({
       { encoding: "base64", skipPreflight: true, maxRetries: 0 },
     ],
   }
-  const endpoints = [url]
-  const results = await Promise.allSettled(
-    endpoints.map((endpoint) =>
-      fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      }).then(async (res) => {
-        const json = (await res.json()) as {
-          result?: string
-          error?: { message: string }
-        }
-        if (json.error) throw new Error(json.error.message)
-        if (!json.result) throw new Error("No signature in sender response")
-        return json.result
-      }),
-    ),
-  )
-  const ok = results.find((r) => r.status === "fulfilled")
-  if (ok && ok.status === "fulfilled") return ok.value
-  const err = results.find((r) => r.status === "rejected")
-  throw err && err.status === "rejected"
-    ? err.reason
-    : new Error("Sender submission failed")
+  const signature = bs58.encode(tx.signatures[0]!)
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(12000),
+    })
+    const json = await response.json() as { result?: string; error?: unknown }
+    if (json.error) throw new RejectedTransaction("Sender rejected transaction")
+    if (!response.ok || json.result !== signature) throw new Error("Unexpected response")
+    const confirmation = await connection.confirmTransaction(
+      { signature, blockhash, lastValidBlockHeight, abortSignal: AbortSignal.timeout(90000) },
+      "confirmed",
+    )
+    if (confirmation.value.err) throw new RejectedTransaction("Transaction failed " + signature)
+    return signature
+  } catch (error) {
+    if (error instanceof RejectedTransaction) throw error
+    throw new UnknownOutcome("Verify transaction before retrying " + signature)
+  }
 }
+
+class RejectedTransaction extends Error {}
+export class UnknownOutcome extends Error {}

@@ -27,6 +27,7 @@ export function createBuybackBurn({
   priorityFeeMicroLamports,
   slippageBps,
   dryRun,
+  onBurn,
 }: {
   connection: Connection
   payer: Keypair
@@ -38,6 +39,7 @@ export function createBuybackBurn({
   priorityFeeMicroLamports: number
   slippageBps: number
   dryRun: boolean
+  onBurn: (mint: string, tokens: string, signature: string) => Promise<void>
 }) {
   async function executeBuyback(lamports: bigint): Promise<string | null> {
     if (!mainCoinMint || lamports <= 0n) return null
@@ -100,7 +102,7 @@ export function createBuybackBurn({
 
     if (dryRun) return null
 
-    return sendViaHeliusSender({
+    const signature = await sendViaHeliusSender({
       connection,
       payer,
       instructions: [...buyIxs, burnIx],
@@ -109,6 +111,8 @@ export function createBuybackBurn({
       tipLamports,
       priorityFeeMicroLamports,
     })
+    await onBurn(mainCoinMint.toBase58(), tokenAmount.toString(), signature)
+    return signature
   }
 
   return { executeBuyback }

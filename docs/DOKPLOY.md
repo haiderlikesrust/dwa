@@ -49,6 +49,6 @@ The observer never imports the claimer or reads wallet keys. Leave DETECTION_ONL
 
 The separate trading entrypoint has an optional creator fee check every 10 seconds. It defaults off and requires CLAIM_CREATOR_FEES=true, live mode, MAIN_COIN_MINT and the treasury signer. It only handles SOL for a direct creator, not a shared fee configuration. Creator vaults aggregate fees across that creator's mints. The claimer skips an AMM collection if the signer already has a wrapped SOL account. Claims are simulated and skipped if they would not increase the SOL balance. A pending check or transaction blocks another attempt. Collected SOL is counted on the next treasury refresh under the existing caps.
 
-The bot currently keeps positions and the daily spending counter in memory. The counter is for reporting only. A restart loses those values. Do not enable live trading on the assumption that rolling updates preserve trading state.
+The daily counter is for reporting only. On startup the bot restores it from saved cloned launches for the current UTC day. Open positions are still in memory and are lost on restart. Do not enable live trading on the assumption that rolling updates preserve trading state.
 
 See [Dokploy rolling updates](https://docs.dokploy.com/docs/core/applications/zero-downtime) and [advanced settings](https://docs.dokploy.com/docs/core/applications/advanced).

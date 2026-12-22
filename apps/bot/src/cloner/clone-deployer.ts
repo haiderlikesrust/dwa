@@ -29,7 +29,6 @@ export function createCloneDeployer({
   heliusApiKey,
   tipLamports,
   priorityFeeMicroLamports,
-  slippageBps,
   dryRun,
 }: {
   connection: Connection
@@ -40,7 +39,6 @@ export function createCloneDeployer({
   heliusApiKey: string
   tipLamports: number
   priorityFeeMicroLamports: number
-  slippageBps: number
   dryRun: boolean
 }) {
   const mintPool = createMintPool()
@@ -92,9 +90,8 @@ export function createCloneDeployer({
       amount: solAmount,
       quoteMint: defaultSolQuoteMint(),
     })
-    const maxSolCost = solAmount
-      .mul(new BN(10_000 + slippageBps))
-      .div(new BN(10_000))
+    // The SDK adds 1% internally. Keep the resulting buy ceiling within budget.
+    const maxSolCost = solAmount.muln(100).divn(101)
 
     const instructions = await PUMP_SDK.createV2AndBuyInstructions({
       global,
@@ -120,6 +117,7 @@ export function createCloneDeployer({
       }
     }
 
+    const detectToSendMs = Date.now() - detectedAtMs
     const signature = await sendViaHeliusSender({
       connection,
       payer,
@@ -136,7 +134,7 @@ export function createCloneDeployer({
       ourMint: mintKeypair.publicKey.toBase58(),
       signature,
       devBuyLamports,
-      detectToSendMs: Date.now() - detectedAtMs,
+      detectToSendMs,
       dryRun: false,
     }
   }

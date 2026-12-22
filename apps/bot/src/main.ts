@@ -1,3 +1,4 @@
+import { payerDelta } from "./sender/receipt.js"
 import { OnlinePumpSdk, PUMP_PROGRAM } from "@echo/shared"
 import { Connection, PublicKey } from "@solana/web3.js"
 import { startFeeClaimer } from "./fees/creator-claims.js"
@@ -9,6 +10,7 @@ import {
   insertDeploy,
   logDetected,
   recordTreasurySnapshot,
+  recordBurn,
   statusFromDryRun,
 } from "@echo/db"
 import { createFeeMirror } from "./fees/fee-mirror.js"
@@ -25,7 +27,7 @@ async function main(): Promise<void> {
 
   const connection = new Connection(config.rpcUrl, {
     commitment: "processed",
-    wsEndpoint: config.rpcUrl.replace("https", "wss"),
+    wsEndpoint: config.rpcUrl.replace(/^http/, "ws"),
   })
   const onlineSdk = new OnlinePumpSdk(connection)
   const { pool } = createDb(config.databaseUrl)
@@ -37,7 +39,20 @@ async function main(): Promise<void> {
     maxDevBuySol: config.maxDevBuySol,
   })
 
+  if (pool) {
+    const spent = await pool.query<{ total: string }>(
+      "SELECT coalesce(sum(dev_buy_lamports),0)::text AS total FROM deploys " +
+        "WHERE status='cloned' AND our_signature IS NOT NULL AND " +
+        "created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+    )
+    treasury.recordSpend(BigInt(spent.rows[0]?.total ?? "0"))
+  }
+
   const buyback = createBuybackBurn({
+    onBurn: async (mint, tokensBurned, signature) => {
+      const spent = -(await payerDelta(connection, signature))
+      if (spent > 0n) await recordBurn(pool, { mint, tokensBurned, signature, lamportsSpent: spent })
+    },
     connection,
     payer: config.keypair,
     mainCoinMint: config.mainCoinMint,
@@ -75,7 +90,6 @@ async function main(): Promise<void> {
     heliusApiKey: config.heliusApiKey,
     tipLamports: config.senderTipLamports,
     priorityFeeMicroLamports: config.priorityFeeMicroLamports,
-    slippageBps: config.slippageBps,
     dryRun: config.dryRun,
   })
 
@@ -106,7 +120,7 @@ async function main(): Promise<void> {
       )
       await logDetected(pool, event)
 
-      const treasuryState = await treasury.refresh()
+      let treasuryState = await treasury.refresh()
       await recordTreasurySnapshot(pool, {
         balanceLamports: treasuryState.balanceLamports,
         retainerLamports: treasuryState.retainerLamports,
@@ -116,6 +130,7 @@ async function main(): Promise<void> {
 
       if (treasuryState.buybackSurplusLamports > 0n && config.mainCoinMint) {
         await buyback.executeBuyback(treasuryState.buybackSurplusLamports)
+        treasuryState = await treasury.refresh()
       }
 
       if (treasuryState.devBuyLamports <= 0n) {
@@ -173,6 +188,13 @@ async function main(): Promise<void> {
           detectToSendMs: clone.detectToSendMs,
           status: statusFromDryRun(clone.dryRun),
           error: null,
+        })
+        const updated = await treasury.refresh().catch(() => null)
+        if (updated) await recordTreasurySnapshot(pool, {
+          balanceLamports: updated.balanceLamports,
+          retainerLamports: updated.retainerLamports,
+          availableLamports: updated.devBuyLamports,
+          dailySpentLamports: updated.dailySpentLamports,
         })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
