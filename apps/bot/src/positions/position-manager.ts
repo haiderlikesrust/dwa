@@ -1,3 +1,4 @@
+import type { SaleReceipt } from "@echo/db"
 import {
   OnlinePumpSdk,
   PUMP_SDK,
@@ -38,6 +39,7 @@ export function createPositionManager({
   priorityFeeMicroLamports,
   dryRun,
   onSellProfit,
+  onSale,
 }: {
   connection: Connection
   payer: Keypair
@@ -49,6 +51,7 @@ export function createPositionManager({
   tipLamports: number
   priorityFeeMicroLamports: number
   dryRun: boolean
+  onSale: (sale: SaleReceipt) => void
   onSellProfit: (lamports: bigint) => Promise<void>
 }) {
   const positions = new Map<string, OpenPosition>()
@@ -79,11 +82,7 @@ export function createPositionManager({
     evaluating = true
     try {
       for (const pos of positions.values()) {
-        if (
-          pos.paused ||
-          pos.remainingPercent <= 0 ||
-          pos.ladderStepIndex >= sellLadder.length
-        )
+        if (pos.paused || pos.remainingPercent <= 0 || pos.ladderStepIndex >= sellLadder.length)
           continue
         try {
           await trySellStep(pos)
@@ -171,15 +170,25 @@ export function createPositionManager({
     const remainingCost = (tokens: bigint) =>
       (pos.costBasisLamports * tokens) / pos.originalTokenAmount
     const costPortion =
-      remainingCost(pos.tokenAmount) -
-      remainingCost(pos.tokenAmount - sellAmount)
+      remainingCost(pos.tokenAmount) - remainingCost(pos.tokenAmount - sellAmount)
     pos.remainingPercent = nextPercent
     pos.tokenAmount -= sellAmount
     pos.ladderStepIndex += 1
 
     // Advance the confirmed sale even if the receipt is not yet indexed.
     if (!signature) return
+    const confirmedAt = new Date()
     const proceeds = await payerDelta(connection, signature)
+    onSale({
+      mint: pos.mint.toBase58(),
+      step: pos.ladderStepIndex,
+      tokens: sellAmount,
+      proceeds,
+      basis: costPortion,
+      remaining: nextPercent,
+      signature,
+      confirmedAt,
+    })
     const profit = proceeds > costPortion ? proceeds - costPortion : 0n
     pos.realizedProfitLamports += profit
     if (profit > 0n) await onSellProfit(profit)

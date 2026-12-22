@@ -1,6 +1,6 @@
-import { listBurns, sumBurnLamports } from "@echo/db"
-import { getServerDb } from "@/lib/db"
-import { lamportsToSol } from "@/lib/utils"
+import { burnReport } from "@echo/db"
+import { getServerDb, mainMint } from "@/lib/db"
+import { lamportsToSol, compactSupply } from "@/lib/utils"
 import { Icon, Stats } from "@/components/icon"
 
 export const dynamic = "force-dynamic"
@@ -9,11 +9,9 @@ export const metadata = { title: "Burn tracker" }
 export default async function Burns() {
   const pool = getServerDb()
   const data = pool
-    ? await Promise.all([listBurns(pool), sumBurnLamports(pool)]).catch(
-        () => null,
-      )
+    ? await burnReport(pool, mainMint()).catch(() => null)
     : null
-  const rows = data?.[0] ?? []
+  const rows = data?.rows ?? []
   const latest = rows[0]
   return (
     <div className="inner">
@@ -25,8 +23,12 @@ export default async function Burns() {
             [
               "flame",
               "Total reinvested",
-              data ? lamportsToSol(data[1]) : "—",
+              lamportsToSol(data.spent),
               "SOL",
+            ],
+            [
+              "supply", "Supply burned", compactSupply(data.units),
+              data.percent ? "$DWAM · " + data.percent : "$DWAM",
             ],
             [
               "wallet",
@@ -42,6 +44,7 @@ export default async function Burns() {
           ]}
         />
       )}
+      {data && <p className="snapshot">Confirmed DWAM buyback burns only. {data.percent && data.units + " $DWAM burned · " + data.percent + " of launch supply."}</p>}
       <section className="panel">
         <div className="toolbar">
           <h2>Burn history</h2>
@@ -77,7 +80,7 @@ export default async function Burns() {
                         {r.mint.slice(0, 6)}…{r.mint.slice(-5)} ↗
                       </a>
                     </td>
-                    <td>{r.tokens_burned}</td>
+                    <td>{r.amount ?? "—"}</td>
                     <td>{lamportsToSol(r.lamports_spent)}</td>
                     <td>
                       {r.signature ? (

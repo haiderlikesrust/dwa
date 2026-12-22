@@ -5,10 +5,7 @@ export function statusFromDryRun(dryRun: boolean): DeployStatus {
   return dryRun ? "dry_run" : "cloned"
 }
 
-export async function insertDeploy(
-  pool: PgPool | null,
-  row: CloneDeployRecord,
-): Promise<void> {
+export async function insertDeploy(pool: PgPool | null, row: CloneDeployRecord): Promise<void> {
   if (!pool) return
   try {
     await pool.query(
@@ -37,10 +34,7 @@ export async function insertDeploy(
   }
 }
 
-export async function logDetected(
-  pool: PgPool | null,
-  event: BwamCreateEvent,
-): Promise<void> {
+export async function logDetected(pool: PgPool | null, event: BwamCreateEvent): Promise<void> {
   await insertDeploy(pool, {
     bwamSignature: event.signature,
     bwamMint: event.mint,
@@ -91,22 +85,57 @@ export async function recordBurn(
     mint: string
     lamportsSpent: bigint
     tokensBurned: string
-    signature: string | null
+    signature: string
+    decimals: number
+    supply: string
   },
 ): Promise<void> {
   if (!pool) return
   try {
     await pool.query(
-      `insert into burns (mint, lamports_spent, tokens_burned, signature)
-       values ($1,$2,$3,$4)`,
+      `insert into burns (mint, lamports_spent, tokens_burned, signature, mint_decimals, launch_supply)
+       values ($1,$2,$3,$4,$5,$6)`,
       [
         row.mint,
         row.lamportsSpent.toString(),
         row.tokensBurned,
         row.signature,
+        row.decimals,
+        row.supply,
       ],
     )
   } catch (err) {
     console.error("[db] burn", err)
   }
+}
+export type SaleReceipt = {
+  mint: string
+  step: number
+  tokens: bigint
+  proceeds: bigint
+  basis: bigint
+  remaining: number
+  signature: string
+  confirmedAt: Date
+}
+
+// The receipt is a record of a confirmed sale, never a request to trade.
+export async function recordSale(pool: PgPool | null, sale: SaleReceipt) {
+  if (!pool) return
+  await pool.query(
+    `INSERT INTO sells (mint, ladder_step, token_amount, sol_received_lamports,
+       basis_lamports, remaining_percent, signature, created_at)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8
+     WHERE NOT EXISTS (SELECT 1 FROM sells WHERE signature = $7)`,
+    [
+      sale.mint,
+      sale.step,
+      sale.tokens.toString(),
+      sale.proceeds.toString(),
+      sale.basis.toString(),
+      sale.remaining,
+      sale.signature,
+      sale.confirmedAt,
+    ],
+  )
 }

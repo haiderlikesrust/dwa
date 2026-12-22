@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { profitReport } from "@echo/db"
+import { profitReport, burnAmounts, tokenUnits } from "@echo/db"
 import { PUMP_PROGRAM } from "@echo/shared"
 import { readTrade } from "../dist/detector/trades.js"
 
@@ -22,6 +22,7 @@ test("average cost follows partial sales and UTC rollover", () => {
   assert.equal(result.positions.coin.open, false)
   assert.equal(result.launches, 1)
   assert.equal(result.positions.coin.today, "180")
+  assert.deepEqual(result.positions.coin.receipts.map(x => x.pnl), [30,150])
   assert.deepEqual(result.positions.coin.todaySales, ["b", "c"])
 })
 test("missing buys, balance gaps and open buys never create fake gains", () => {
@@ -44,4 +45,18 @@ test("exclude transfers, failed transactions and unrelated programs", () => {
   assert.equal(readTrade({...meta,err:{}}, "w",0),undefined)
   assert.equal(readTrade({...meta,logMessages:meta.logMessages.slice(1)}, "w",0),undefined)
   assert.equal(readTrade({...meta,logMessages:[]}, "w",0),undefined)
+})
+
+test("burn display uses the actual mint decimals and launch supply", () => {
+  assert.deepEqual(burnAmounts("1234567890", 6, "1000000000000"), {
+    units: "1,234.56789",
+    percent: "0.1234%",
+  })
+  assert.equal(tokenUnits("10000000000000000009", 9), "10,000,000,000.000000009")
+  assert.equal(tokenUnits("272", 0), "272")
+  assert.equal(tokenUnits("1", 6), "0.000001")
+  assert.equal(burnAmounts("1", 6, "1000000000000").percent, "<0.0001%")
+  assert.deepEqual(burnAmounts("0", null, null), {units:"0",percent:null})
+  assert.equal(tokenUnits("1000", null), null)
+  assert.equal(burnAmounts("1100", 0, "1000").percent, null)
 })

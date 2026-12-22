@@ -28,11 +28,14 @@ export async function GET() {
       loadProfit(pool, wallet, rows.map(row => row.bwam_mint)).catch(() => null),
       solPrice(),
     ])
-    const deploys = rows.map((row) => ({
-      ...row,
-      profit: report?.positions[row.bwam_mint] ?? null,
-      dev_buy_lamports: Number(row.dev_buy_lamports),
-    }))
+    const deploys = rows.map((row) => {
+      const p = report?.positions[row.bwam_mint]
+      return {
+        ...row,
+        profit: p ? { pnl: p.pnl, open: p.open, sales: p.sales } : null,
+        dev_buy_lamports: Number(row.dev_buy_lamports),
+      }
+    })
     return NextResponse.json({
       deploys,
       treasury,

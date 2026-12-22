@@ -11,6 +11,7 @@ import {
   logDetected,
   recordTreasurySnapshot,
   recordBurn,
+  recordSale,
   statusFromDryRun,
 } from "@echo/db"
 import { createFeeMirror } from "./fees/fee-mirror.js"
@@ -49,9 +50,17 @@ async function main(): Promise<void> {
   }
 
   const buyback = createBuybackBurn({
-    onBurn: async (mint, tokensBurned, signature) => {
+    onBurn: async (mint, tokensBurned, signature, decimals, supply) => {
       const spent = -(await payerDelta(connection, signature))
-      if (spent > 0n) await recordBurn(pool, { mint, tokensBurned, signature, lamportsSpent: spent })
+      if (spent > 0n)
+        await recordBurn(pool, {
+          mint,
+          tokensBurned,
+          signature,
+          decimals,
+          supply,
+          lamportsSpent: spent,
+        })
     },
     connection,
     payer: config.keypair,
@@ -76,6 +85,11 @@ async function main(): Promise<void> {
     tipLamports: config.senderTipLamports,
     priorityFeeMicroLamports: config.priorityFeeMicroLamports,
     dryRun: config.dryRun,
+    onSale: (sale) => {
+      void recordSale(pool, sale).catch(() =>
+        console.error("[db] sale not saved", sale.signature),
+      )
+    },
     onSellProfit: async (lamports) => {
       await buyback.executeBuyback(lamports)
     },
@@ -106,18 +120,14 @@ async function main(): Promise<void> {
   })
 
   await cloner.warmCaches()
-  console.info(
-    `[echo] bot online dryRun=${config.dryRun} pump=${PUMP_PROGRAM.toBase58()}`,
-  )
+  console.info(`[echo] bot online dryRun=${config.dryRun} pump=${PUMP_PROGRAM.toBase58()}`)
 
   const detector = await startBwamDetector({
     endpoint: config.grpcEndpoint,
     xToken: config.grpcToken,
     bwamWallet: config.bwamWallet,
     onCreate: async (event, detectedAtMs) => {
-      console.info(
-        `[detect] ${event.symbol} mint=${event.mint} slot=${event.slot}`,
-      )
+      console.info(`[detect] ${event.symbol} mint=${event.mint} slot=${event.slot}`)
       await logDetected(pool, event)
 
       let treasuryState = await treasury.refresh()
@@ -190,12 +200,13 @@ async function main(): Promise<void> {
           error: null,
         })
         const updated = await treasury.refresh().catch(() => null)
-        if (updated) await recordTreasurySnapshot(pool, {
-          balanceLamports: updated.balanceLamports,
-          retainerLamports: updated.retainerLamports,
-          availableLamports: updated.devBuyLamports,
-          dailySpentLamports: updated.dailySpentLamports,
-        })
+        if (updated)
+          await recordTreasurySnapshot(pool, {
+            balanceLamports: updated.balanceLamports,
+            retainerLamports: updated.retainerLamports,
+            availableLamports: updated.devBuyLamports,
+            dailySpentLamports: updated.dailySpentLamports,
+          })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         console.error("[clone] failed", message)
@@ -217,7 +228,18 @@ async function main(): Promise<void> {
     },
   })
 
+  function reportMode() {
+    void pool
+      ?.query(
+        "INSERT INTO settings(key,value,updated_at) VALUES ($1,'{}'::jsonb,now()) " +
+          "ON CONFLICT(key) DO UPDATE SET updated_at=now()",
+        ["trading:" + config.bwamWallet.toBase58()],
+      )
+      .catch(() => console.error("[db] worker heartbeat unavailable"))
+  }
+  reportMode()
   setInterval(() => {
+    reportMode()
     void positions.evaluateAll()
   }, 15_000)
 

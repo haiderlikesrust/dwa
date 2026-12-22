@@ -744,3 +744,16 @@ tr:hover {
 .pnl-date { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px }
 .pnl-date input { background: white; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px }
 .pnl-date button { padding: 10px 16px }
+
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.stats.four dd { font-size: clamp(20px, 2.15vw, 30px); overflow-wrap: anywhere }
+.stats.four dd small { display: inline-block }
+@media (max-width: 800px) {
+  .stats.four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; padding: 20px 0 }
+  .stats.four div { display:block; padding: 0 }
+  .stats.four div:nth-child(odd) { border-left: 0; padding: 0 }
+  .stats.four div:nth-child(even) { border-left: 1px solid var(--line); padding-left: 12% }
+  .stats.four dt { font-size: 13px }
+  .stats.four dd { margin-top: 4px; font-size: 19px }
+  .stats.four dd small { font-size: 11px }
+}

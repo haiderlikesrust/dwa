@@ -1,10 +1,7 @@
-import {
-  OnlinePumpSdk,
-  PUMP_SDK,
-  getBuyTokenAmountFromSolAmount,
-} from "@echo/shared"
+import { OnlinePumpSdk, PUMP_SDK, getBuyTokenAmountFromSolAmount } from "@echo/shared"
 import {
   createBurnInstruction,
+  unpackMint,
   getAssociatedTokenAddressSync,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -39,28 +36,29 @@ export function createBuybackBurn({
   priorityFeeMicroLamports: number
   slippageBps: number
   dryRun: boolean
-  onBurn: (mint: string, tokens: string, signature: string) => Promise<void>
+  onBurn: (
+    mint: string,
+    tokens: string,
+    signature: string,
+    decimals: number,
+    supply: string,
+  ) => Promise<void>
 }) {
   async function executeBuyback(lamports: bigint): Promise<string | null> {
     if (!mainCoinMint || lamports <= 0n) return null
 
     const global = await onlineSdk.fetchGlobal()
     const feeConfig = await onlineSdk.fetchFeeConfig()
-    const tokenProgram = (await connection.getAccountInfo(mainCoinMint))?.owner
+    const account = await connection.getAccountInfo(mainCoinMint)
+    const tokenProgram = account?.owner
     if (
       !tokenProgram ||
-      !(
-        tokenProgram.equals(TOKEN_PROGRAM_ID) ||
-        tokenProgram.equals(TOKEN_2022_PROGRAM_ID)
-      )
+      !(tokenProgram.equals(TOKEN_PROGRAM_ID) || tokenProgram.equals(TOKEN_2022_PROGRAM_ID))
     ) {
       throw new Error("Invalid buyback mint")
     }
-    const buyState = await onlineSdk.fetchBuyState(
-      mainCoinMint,
-      payer.publicKey,
-      tokenProgram,
-    )
+    const { decimals } = unpackMint(mainCoinMint, account, tokenProgram)
+    const buyState = await onlineSdk.fetchBuyState(mainCoinMint, payer.publicKey, tokenProgram)
     const solAmount = new BN(lamports.toString())
     const tokenAmount = getBuyTokenAmountFromSolAmount({
       global,
@@ -111,7 +109,13 @@ export function createBuybackBurn({
       tipLamports,
       priorityFeeMicroLamports,
     })
-    await onBurn(mainCoinMint.toBase58(), tokenAmount.toString(), signature)
+    await onBurn(
+      mainCoinMint.toBase58(),
+      tokenAmount.toString(),
+      signature,
+      decimals,
+      buyState.bondingCurve.tokenTotalSupply.toString(),
+    )
     return signature
   }
 

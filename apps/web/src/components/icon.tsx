@@ -3,6 +3,7 @@ const paths = {
   external: "M6 18 18 6M6 6h12v12",
   flame:
     "M13 2c1 6-6 6-3 12 2-1 3-3 4-5 6 3 7 13-2 13S2 13 6 8c0 2 1 3 1 3 0-5 4-6 6-9Z",
+  supply: "M12 3a9 9 0 1 0 9 9M12 3v9h9M16 3v5h5M16 8l5-5",
   layers: "m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
   wallet:
     "M20 8H5a2 2 0 0 1 0-4h13v4M3 6v12a2 2 0 0 0 2 2h15V8m1 4h-5a2 2 0 0 0 0 4h5z",
@@ -38,7 +39,7 @@ export function Stats({
   items: [Glyph, string, string, string?][]
 }) {
   return (
-    <dl className="stats">
+    <dl className={items.length === 4 ? "stats four" : "stats"}>
       {items.map(([icon, label, value, unit]) => (
         <div key={label}>
           <dt>

@@ -1,7 +1,7 @@
 import Link from "next/link"
-import { countDeploys, latestTreasurySnapshot, sumBurnLamports } from "@echo/db"
-import { getServerDb } from "@/lib/db"
-import { lamportsToSol } from "@/lib/utils"
+import { countDeploys, latestTreasurySnapshot, burnReport } from "@echo/db"
+import { getServerDb, mainMint } from "@/lib/db"
+import { lamportsToSol, compactSupply } from "@/lib/utils"
 import { Icon, Stats } from "@/components/icon"
 import { LaunchGuide } from "@/components/launch-guide"
 
@@ -13,7 +13,7 @@ export default async function Home() {
     ? await Promise.all([
         countDeploys(pool),
         latestTreasurySnapshot(pool),
-        sumBurnLamports(pool),
+        burnReport(pool, mainMint(), 0),
       ]).catch(() => null)
     : null
   return (
@@ -66,7 +66,9 @@ export default async function Home() {
                 : "—",
               "SOL",
             ],
-            ["flame", "Buyback spend", lamportsToSol(stats[2]), "SOL"],
+            ["flame", "Buyback spend", lamportsToSol(stats[2].spent), "SOL"],
+            ["supply", "Supply burned", compactSupply(stats[2].units),
+              stats[2].percent ? "$DWAM · " + stats[2].percent : "$DWAM"],
           ]}
         />
       ) : null}

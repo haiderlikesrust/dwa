@@ -13,3 +13,4 @@ export function createDb(databaseUrl?: string) {
 }
 export * from "./profit.js"
 
+export * from "./dashboard.js"
