@@ -3,6 +3,7 @@ set -eu
 : "${DATABASE_URL:?Set the internal Postgres URL in Dokploy}"
 case "$1" in
   bot)
+    node packages/db/migrate.mjs
     cd apps/bot
     exec node dist/start.js
     ;;

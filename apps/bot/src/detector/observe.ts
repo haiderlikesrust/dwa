@@ -1,3 +1,4 @@
+import { readTrade, type TradeMeta } from "./trades.js"
 import { createDb } from "@echo/db"
 import { BWAM_WALLET, PUMP_PROGRAM, parseBwamCreateFromTx } from "@echo/shared"
 import { PublicKey } from "@solana/web3.js"
@@ -21,7 +22,7 @@ const endpoint =
   process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com"
 const key = "observer:" + wallet.toBase58()
 const commitment = "confirmed"
-type Signature = { signature: string; err: unknown }
+type Signature = { blockTime?: number | null; signature: string; err: unknown }
 type Instruction = { programIdIndex: number; accounts: number[]; data: string }
 type Transaction = {
   slot: number
@@ -33,14 +34,14 @@ type Transaction = {
       instructions: Instruction[]
     }
   }
-  meta: {
+  meta: (TradeMeta & {
     err: unknown
     fee: number
     preBalances: number[]
     postBalances: number[]
     loadedAddresses?: { writable: string[]; readonly: string[] }
     innerInstructions?: { instructions: Instruction[] }[] | null
-  } | null
+  }) | null
 }
 async function rpc<T>(
   method: "getSignaturesForAddress" | "getTransaction",
@@ -113,6 +114,46 @@ async function recent(cursor?: string) {
   return records.reverse()
 }
 
+async function record(signature: string, tx: Transaction) {
+  const db = pool
+  const event = parse(signature, tx)
+  if (event) {
+    const result = await db.query(
+      `INSERT INTO deploys(bwam_signature,bwam_mint,name,symbol,uri,dev_buy_lamports,status,created_at)
+       SELECT $1,$2,$3,$4,$5,$6,'detected',coalesce(to_timestamp($7),now())
+       WHERE NOT EXISTS (SELECT 1 FROM deploys WHERE bwam_signature=$1 AND status='detected')`,
+      [
+        signature,
+        event.mint,
+        event.name,
+        event.symbol,
+        event.uri,
+        event.devBuyLamports,
+        tx.blockTime,
+      ],
+    )
+    if (result.rowCount)
+      console.info(
+        "[observer] detected",
+        event.mint,
+        "slot",
+        event.slot,
+      )
+  }
+  const msg = tx.transaction.message
+  const address = wallet.toBase58()
+  const signer = msg.accountKeys.indexOf(address)
+  if (!tx.meta || !tx.blockTime || signer < 0 || signer >= msg.header.numRequiredSignatures) return
+  const trade = readTrade(tx.meta, address, signer)
+  if (!trade) return
+  await pool.query(
+    "INSERT INTO bwam_trades(wallet,signature,mint,slot,chain_time,before_tokens,after_tokens,net_lamports) " +
+    "VALUES ($1,$2,$3,$4,to_timestamp($5),$6,$7,$8) ON CONFLICT DO NOTHING",
+    [address, signature, trade.mint, tx.slot, tx.blockTime,
+      trade.before.toString(), trade.after.toString(), trade.net.toString()],
+  )
+}
+
 async function run() {
   const db = await pool.connect()
   db.on("error", () => {
@@ -146,6 +187,46 @@ async function run() {
       [key, JSON.stringify({ cursor })],
     )
   }
+
+  // Walk backward from the last pre-upgrade signature during idle time.
+  // The forward detector always gets priority and has its own cursor.
+  const historyKey = "history:" + wallet.toBase58()
+  const history = (await db.query("SELECT value FROM settings WHERE key=$1", [historyKey])).rows[0]?.value
+  let before: string | undefined = history?.before
+  let done = history?.done ?? false
+  const cutoff = history?.cutoff ?? Math.floor(Date.now() / 86400000) * 86400 - 3600
+  let queue: Signature[] = []
+  let retryAt = 0
+  async function backfill() {
+    if (!queue.length) {
+      queue = await rpc<Signature[]>("getSignaturesForAddress", [
+        wallet.toBase58(), { commitment, before, limit: 500 },
+      ])
+      if (!queue.length) done = true
+    }
+    for (let i = 0; i < 4 && queue.length && !stopping; i++) {
+      const item = queue[0]!
+      if (item.blockTime && item.blockTime < cutoff) {
+        done = true
+        break
+      }
+      if (!item.err) {
+        const tx = await rpc<Transaction | null>("getTransaction", [
+          item.signature, { commitment, encoding: "json", maxSupportedTransactionVersion: 1 },
+        ])
+        if (!tx) throw new Error("Missing historical transaction")
+        await record(item.signature, tx)
+        await sleep(1150)
+      }
+      before = item.signature
+      queue.shift()
+    }
+    await db.query(
+      "INSERT INTO settings(key,value,updated_at) VALUES ($1,$2,now()) " +
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()",
+      [historyKey, JSON.stringify({ before, cutoff, done })],
+    )
+  }
   while (!stopping) {
     try {
       const batch = await recent(cursor)
@@ -157,30 +238,7 @@ async function run() {
             { commitment, encoding: "json", maxSupportedTransactionVersion: 1 },
           ])
           if (!tx) throw new Error("Transaction not indexed yet")
-          const event = parse(signature, tx)
-          if (event) {
-            const result = await db.query(
-              `INSERT INTO deploys(bwam_signature,bwam_mint,name,symbol,uri,dev_buy_lamports,status,created_at)
-               SELECT $1,$2,$3,$4,$5,$6,'detected',coalesce(to_timestamp($7),now())
-               WHERE NOT EXISTS (SELECT 1 FROM deploys WHERE bwam_signature=$1 AND status='detected')`,
-              [
-                signature,
-                event.mint,
-                event.name,
-                event.symbol,
-                event.uri,
-                event.devBuyLamports,
-                tx.blockTime,
-              ],
-            )
-            if (result.rowCount)
-              console.info(
-                "[observer] detected",
-                event.mint,
-                "slot",
-                event.slot,
-              )
-          }
+          await record(signature, tx)
           await sleep(1100)
         }
         cursor = signature
@@ -195,7 +253,16 @@ async function run() {
         )
       initial = false
       failures = 0
-      await sleep(5000)
+      const started = Date.now()
+      if (!done && !stopping && started >= retryAt) {
+        try {
+          await backfill()
+        } catch {
+          retryAt = Date.now() + 30000
+          console.warn("[observer] history paused, retrying in 30s")
+        }
+      }
+      await sleep(Math.max(0, 5000 - (Date.now() - started)))
     } catch (error) {
       failures++
       console.error(

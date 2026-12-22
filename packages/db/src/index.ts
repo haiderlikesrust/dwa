@@ -11,3 +11,5 @@ export function createDb(databaseUrl?: string) {
   }
   return { pool }
 }
+export * from "./profit.js"
+
