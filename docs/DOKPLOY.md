@@ -1,0 +1,40 @@
+# DWAM on Dokploy
+
+Use a Dockerfile Application and a managed PostgreSQL 17 database in the same project. The default target serves the website and API only. It does not start a trader.
+
+## Initial setup
+
+1. Create a PostgreSQL service with persistent storage and enable backups. Use a database dedicated to this application. Keep the database port internal.
+2. Create a Dokploy Application for haiderlikesrust/dwa on branch `main`. Select Dockerfile build, repository root context, `Dockerfile`, target `web` (default). Leave the command unset. Use one replica.
+3. Copy [the web environment template](../deploy/dokploy.env.example) into the application environment. Set DATABASE_URL to the internal connection URL. Set MAIN_COIN_MINT if available. Keep credentials out of build arguments and do not add wallet secrets to the web service.
+4. Route the intended domain to container port 3000 and enable HTTPS. Optionally add a named volume `dwam-static` at `/app/apps/web/.next/static` writable by UID 1000. Keep the application on the same node for a local volume. The startup script retains earlier static assets for 30 days.
+5. In Advanced, configure the update and rollback policies below. Use the Dockerfile health check. If an explicit health check is needed, use the JSON below.
+6. Deploy. The web entrypoint applies pending SQL migrations under a PostgreSQL transaction lock. Verify `/api/health` returns HTTP 200 and `/api/deploys` returns `connected: true`. A 503 means the schema or connection is unavailable. Check deployment logs before routing traffic.
+
+## Web update policy
+
+```json
+{"Parallelism":1,"Delay":0,"FailureAction":"rollback","Monitor":60000000000,"MaxFailureRatio":0,"Order":"start-first"}
+```
+
+## Web rollback policy
+
+```json
+{"Parallelism":1,"Delay":0,"FailureAction":"pause","Monitor":60000000000,"MaxFailureRatio":0,"Order":"start-first"}
+```
+
+## Health check for port 3000
+
+```json
+{"Test":["CMD","node","-e","fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"],"Interval":5000000000,"Timeout":3000000000,"StartPeriod":60000000000,"Retries":3}
+```
+
+Keep future migrations additive so both web versions can read the schema during rollouts. Rollbacks revert the image only. Add new numbered SQL files instead of modifying applied migrations.
+
+## Optional worker
+
+The Dockerfile includes a separate `bot` target. Leave it undeployed for a dashboard-only installation. For an explicitly authorized dry run, deploy the web service first, then use a separate Application with no domain, one replica, stop-first updates and stop-first rollbacks. Use the bot settings from [the root template](../.env.example), a dedicated test key and the same internal DATABASE_URL. Keep DRY_RUN=true. Never inject bot secrets into the web application.
+
+The bot currently keeps positions and the daily budget in memory. A restart loses those values. Do not enable live trading on the assumption that rolling updates preserve trading state.
+
+See [Dokploy rolling updates](https://docs.dokploy.com/docs/core/applications/zero-downtime) and [advanced settings](https://docs.dokploy.com/docs/core/applications/advanced).

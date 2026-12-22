@@ -1,0 +1,213 @@
+import { OnlinePumpSdk, PUMP_PROGRAM } from "@echo/shared"
+import { Connection, PublicKey } from "@solana/web3.js"
+import { loadBotConfig } from "./config/env.js"
+import { createCloneDeployer } from "./cloner/clone-deployer.js"
+import { startBwamDetector } from "./detector/yellowstone-detector.js"
+import {
+  createDb,
+  insertDeploy,
+  logDetected,
+  recordTreasurySnapshot,
+  statusFromDryRun,
+} from "@echo/db"
+import { createFeeMirror } from "./fees/fee-mirror.js"
+import { createPositionManager } from "./positions/position-manager.js"
+import { createBuybackBurn } from "./reinvest/buyback-burn.js"
+import { createTreasuryService } from "./treasury/treasury-service.js"
+
+async function main(): Promise<void> {
+  const config = loadBotConfig()
+  if (config.killSwitch) {
+    console.error("[echo] KILL_SWITCH=true — exiting")
+    process.exit(1)
+  }
+
+  const connection = new Connection(config.rpcUrl, {
+    commitment: "processed",
+    wsEndpoint: config.rpcUrl.replace("https", "wss"),
+  })
+  const onlineSdk = new OnlinePumpSdk(connection)
+  const { pool } = createDb(config.databaseUrl)
+
+  const treasury = createTreasuryService({
+    connection,
+    treasuryWallet: config.treasuryWallet,
+    retainerSol: config.retainerSol,
+    maxDevBuySol: config.maxDevBuySol,
+    dailySpendCapSol: config.dailySpendCapSol,
+  })
+
+  const buyback = createBuybackBurn({
+    connection,
+    payer: config.keypair,
+    mainCoinMint: config.mainCoinMint,
+    onlineSdk,
+    senderUrl: config.senderUrl,
+    heliusApiKey: config.heliusApiKey,
+    tipLamports: config.senderTipLamports,
+    priorityFeeMicroLamports: config.priorityFeeMicroLamports,
+    slippageBps: config.slippageBps,
+    dryRun: config.dryRun,
+  })
+
+  const positions = createPositionManager({
+    connection,
+    payer: config.keypair,
+    onlineSdk,
+    sellLadder: config.sellLadder,
+    slippageBps: config.slippageBps,
+    senderUrl: config.senderUrl,
+    heliusApiKey: config.heliusApiKey,
+    tipLamports: config.senderTipLamports,
+    priorityFeeMicroLamports: config.priorityFeeMicroLamports,
+    dryRun: config.dryRun,
+    onSellProfit: async (lamports) => {
+      await buyback.executeBuyback(lamports)
+    },
+  })
+
+  const cloner = createCloneDeployer({
+    connection,
+    payer: config.keypair,
+    treasuryWallet: config.treasuryWallet,
+    onlineSdk,
+    senderUrl: config.senderUrl,
+    heliusApiKey: config.heliusApiKey,
+    tipLamports: config.senderTipLamports,
+    priorityFeeMicroLamports: config.priorityFeeMicroLamports,
+    slippageBps: config.slippageBps,
+    dryRun: config.dryRun,
+  })
+
+  const feeMirror = createFeeMirror({
+    connection,
+    payer: config.keypair,
+    treasuryWallet: config.treasuryWallet,
+    bwamWallet: config.bwamWallet,
+    senderUrl: config.senderUrl,
+    heliusApiKey: config.heliusApiKey,
+    tipLamports: config.senderTipLamports,
+    priorityFeeMicroLamports: config.priorityFeeMicroLamports,
+    dryRun: config.dryRun,
+  })
+
+  await cloner.warmCaches()
+  console.info(
+    `[echo] bot online dryRun=${config.dryRun} pump=${PUMP_PROGRAM.toBase58()}`,
+  )
+
+  const detector = await startBwamDetector({
+    endpoint: config.grpcEndpoint,
+    xToken: config.grpcToken,
+    bwamWallet: config.bwamWallet,
+    onCreate: async (event, detectedAtMs) => {
+      console.info(
+        `[detect] ${event.symbol} mint=${event.mint} slot=${event.slot}`,
+      )
+      await logDetected(pool, event)
+
+      const treasuryState = await treasury.refresh()
+      await recordTreasurySnapshot(pool, {
+        balanceLamports: treasuryState.balanceLamports,
+        retainerLamports: treasuryState.retainerLamports,
+        availableLamports: treasuryState.devBuyLamports,
+        dailySpentLamports: treasuryState.dailySpentLamports,
+      })
+
+      if (treasuryState.buybackSurplusLamports > 0n && config.mainCoinMint) {
+        await buyback.executeBuyback(treasuryState.buybackSurplusLamports)
+      }
+
+      if (treasuryState.devBuyLamports <= 0n) {
+        await insertDeploy(pool, {
+          bwamSignature: event.signature,
+          bwamMint: event.mint,
+          ourMint: null,
+          ourSignature: null,
+          name: event.name,
+          symbol: event.symbol,
+          uri: event.uri,
+          devBuyLamports: 0,
+          slotDelta: null,
+          detectToSendMs: Date.now() - detectedAtMs,
+          status: "skipped",
+          error: "insufficient_treasury",
+        })
+        return
+      }
+
+      try {
+        const clone = await cloner.cloneBwamDeploy({
+          event,
+          treasury: treasuryState,
+          detectedAtMs,
+        })
+        if (!clone.ourMint) return
+
+        if (!clone.dryRun && clone.devBuyLamports > 0)
+          treasury.recordSpend(BigInt(clone.devBuyLamports))
+
+        positions.registerPosition({
+          mint: new PublicKey(clone.ourMint),
+          tokenAmount: clone.tokenAmount,
+          costBasisLamports: BigInt(clone.devBuyLamports),
+        })
+
+        void feeMirror
+          .mirrorWhenReady({
+            event,
+            ourMint: new PublicKey(clone.ourMint),
+          })
+          .catch((err) => console.error("[fees] mirror failed", err))
+
+        await insertDeploy(pool, {
+          bwamSignature: event.signature,
+          bwamMint: event.mint,
+          ourMint: clone.ourMint,
+          ourSignature: clone.signature,
+          name: event.name,
+          symbol: event.symbol,
+          uri: event.uri,
+          devBuyLamports: clone.devBuyLamports,
+          slotDelta: null,
+          detectToSendMs: clone.detectToSendMs,
+          status: statusFromDryRun(clone.dryRun),
+          error: null,
+        })
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        console.error("[clone] failed", message)
+        await insertDeploy(pool, {
+          bwamSignature: event.signature,
+          bwamMint: event.mint,
+          ourMint: null,
+          ourSignature: null,
+          name: event.name,
+          symbol: event.symbol,
+          uri: event.uri,
+          devBuyLamports: Number(treasuryState.devBuyLamports),
+          slotDelta: null,
+          detectToSendMs: Date.now() - detectedAtMs,
+          status: "failed",
+          error: message,
+        })
+      }
+    },
+  })
+
+  setInterval(() => {
+    void positions.evaluateAll()
+  }, 15_000)
+
+  const shutdown = (): void => {
+    detector.close()
+    process.exit(0)
+  }
+  process.on("SIGINT", shutdown)
+  process.on("SIGTERM", shutdown)
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

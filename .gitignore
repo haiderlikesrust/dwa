@@ -1,0 +1,14 @@
+node_modules
+dist
+.next
+.turbo
+.env
+.env.local
+*.env
+.env.*.local
+*.log
+.DS_Store
+coverage
+.mint-pool.json
+.next-dev-*
+*.tsbuildinfo
