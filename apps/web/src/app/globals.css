@@ -702,3 +702,40 @@ tr:hover {
     scroll-behavior: smooth;
   }
 }
+
+.pnl-summary {
+  margin: 18px 0;
+  border: 1px solid #dce5f5;
+  padding: 20px 24px;
+  border-radius: 15px;
+  background: #f2f6ff;
+}
+.launches .pnl-summary { margin: 0 0 5px; padding: 14px 16px; border: 0; border-radius: 11px }
+.pnl-heading { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap }
+.pnl-heading b { display: block; font-size: 16px; letter-spacing: -.025em }
+.pnl-heading small, .pnl-money small, .pnl-note { font-size: 13px; color: var(--muted) }
+.pnl-money { display: block; font-variant-numeric: tabular-nums; line-height: 1.45; white-space: nowrap }
+.pnl-money strong, .pnl-money small { display: block }
+.pnl-money strong { font-size: 14px; letter-spacing: -.025em }
+.pnl-money.gain strong { color: #087153 }
+.pnl-money.loss strong { color: #b1363e }
+.pnl-heading .pnl-money, .launch-row .pnl-money { text-align: right }
+.pnl-heading .pnl-money strong { font-size: 22px }
+.launches .pnl-heading .pnl-money strong { font-size: 18px }
+.pnl-summary details, .pnl-sales { color: var(--muted); font-size: 12px; margin-top: 6px }
+.pnl-summary summary, .pnl-sales summary { cursor: pointer; width: fit-content }
+.pnl-summary summary:hover, .pnl-sales summary:hover { color: var(--blue) }
+.pnl-summary details p { margin-top: 8px; max-width: 84ch; font-size: 13px }
+.pnl-sales a { display: block; padding: 3px 0 }
+.launch-row > small { white-space: nowrap; font-size: 12px }
+@media(max-width: 520px) {
+  .pnl-summary { padding: 15px }
+  .launches .pnl-summary { padding: 12px }
+  .launch-row { gap: 8px }
+  .launch-row .token-letter { width: 32px; height: 32px; font-size: 14px }
+  .token-info small { font-size: 10px }
+  .launches .pnl-heading b, .launches .pnl-money strong { font-size: 13px }
+  .launches .pnl-heading .pnl-money strong { font-size: 15px }
+  .launches .pnl-heading small { font-size: 11px }
+  .launch-row > svg { display: none }
+}

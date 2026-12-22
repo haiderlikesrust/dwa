@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { Icon } from "./icon"
+import { LaunchResult, ProfitSummary, type LaunchProfit, type Report } from "./profit"
 import { useEffect, useState } from "react"
 import { Minus, Plus } from "lucide-react"
 
@@ -25,6 +26,7 @@ const guide = [
 ]
 
 type Launch = {
+  profit: LaunchProfit | null
   bwam_signature: string
   bwam_mint: string
   name: string
@@ -34,6 +36,7 @@ type Launch = {
 }
 
 function LaunchList() {
+  const [report, setReport] = useState<Report | null>(null)
   const [rows, setRows] = useState<Launch[]>()
   const [failed, setFailed] = useState(false)
   const [active, setActive] = useState(false)
@@ -53,6 +56,7 @@ function LaunchList() {
         const data = await res.json()
         if (!data.connected) throw new Error()
         if (stopped) return
+        setReport(data.profit)
         setRows(data.deploys.filter((row: Launch) => row.status === "detected").slice(0, 4))
         setActive(data.observer?.active === true)
         setFailed(false)
@@ -81,6 +85,7 @@ function LaunchList() {
           {failed ? "Offline" : !rows ? "Connecting" : active ? "Live · Dry run" : "Recent"}
         </small>
       </div>
+      {rows && <ProfitSummary report={report} offline={failed || !active} />}
       {rows?.length ? rows.map((row) => {
         const minutes = Math.max(0, Math.floor((now - Date.parse(row.created_at)) / 60000))
         const age = minutes < 1 ? "Just now" : minutes < 60 ? minutes + "m ago" :
@@ -95,9 +100,9 @@ function LaunchList() {
             </span>
             <span className="token-info">
               <b dir="auto">${row.symbol}</b>
-              <small>{mint.slice(0, 5)}…{mint.slice(-4)}</small>
+              <small>{mint.slice(0, 4)}…{mint.slice(-3)} · {age}</small>
             </span>
-            <time dateTime={row.created_at} title={new Date(row.created_at).toUTCString()}>{age}</time>
+            <LaunchResult trade={row.profit} report={report} />
             <Icon name="external" />
           </a>
         )

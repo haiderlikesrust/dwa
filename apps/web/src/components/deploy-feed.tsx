@@ -1,16 +1,19 @@
 "use client"
 
+import { LaunchResult, ProfitSummary, type LaunchProfit, type Report } from "./profit"
 import { useEffect, useState } from "react"
 import type { DeployRow, TreasuryRow } from "@echo/db"
 import { lamportsToSol } from "@/lib/utils"
 import { Icon, Stats } from "./icon"
 
 type Feed = {
+  profit: Report | null
   connected: boolean
   observer?: { updated_at: string; active: boolean } | null
   treasury: (Omit<TreasuryRow, "recorded_at"> & { recorded_at: string }) | null
   deploys: (Omit<DeployRow, "created_at" | "dev_buy_lamports"> & {
     created_at: string
+    profit: LaunchProfit | null
     dev_buy_lamports: number
   })[]
 }
@@ -127,6 +130,7 @@ export function DeployFeed() {
           {new Date(data.observer.updated_at).toISOString().slice(11, 19)} UTC
         </p>
       )}
+      {data && <ProfitSummary report={data.profit} offline={paused || failed || !data.observer?.active} />}
       <section className="panel">
         <div className="toolbar">
           <h2>Deploy feed</h2>
@@ -167,6 +171,7 @@ export function DeployFeed() {
               <thead>
                 <tr>
                   <th>Token</th>
+                  <th>BWAM P&amp;L (est.)</th>
                   <th>Status</th>
                   <th>BWAM spend (est.)</th>
                   <th>Source</th>
@@ -187,6 +192,19 @@ export function DeployFeed() {
                     <tr key={r.id}>
                       <td>
                         <strong>${r.symbol}</strong> {r.name}
+                      </td>
+                      <td>
+                        <LaunchResult trade={r.profit} report={data?.profit} />
+                        {r.profit?.sales.length ? (
+                          <details className="pnl-sales">
+                            <summary>{r.profit.open ? "Partial · " : ""}{r.profit.sales.length} sale{r.profit.sales.length === 1 ? "" : "s"}</summary>
+                            {r.profit.sales.map((sig, i) => (
+                              <a key={sig} href={"https://solscan.io/tx/" + sig} target="_blank" rel="noreferrer">
+                                Sale {i + 1} ↗
+                              </a>
+                            ))}
+                          </details>
+                        ) : null}
                       </td>
                       <td>
                         <span className={r.status}>

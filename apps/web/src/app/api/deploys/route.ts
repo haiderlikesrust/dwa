@@ -1,4 +1,5 @@
-import { latestTreasurySnapshot, listDeploys } from "@echo/db"
+import { solPrice } from "@/lib/sol-price"
+import { latestTreasurySnapshot, listDeploys, loadProfit } from "@echo/db"
 import { NextResponse } from "next/server"
 import { getServerDb } from "@/lib/db"
 
@@ -23,14 +24,27 @@ export async function GET() {
         ["observer:" + wallet],
       ),
     ])
+    const [report, quote] = await Promise.all([
+      loadProfit(pool, wallet, rows.map(row => row.bwam_mint)).catch(() => null),
+      solPrice(),
+    ])
     const deploys = rows.map((row) => ({
       ...row,
+      profit: report?.positions[row.bwam_mint] ?? null,
       dev_buy_lamports: Number(row.dev_buy_lamports),
     }))
     return NextResponse.json({
       deploys,
       treasury,
       connected: true,
+      profit: report ? {
+        day: report.day,
+        daily: report.daily,
+        launches: report.launches,
+        syncing: report.syncing,
+        unmatched: report.unmatched,
+        quote,
+      } : null,
       observer: observer.rows[0] ?? null,
     })
   } catch {
