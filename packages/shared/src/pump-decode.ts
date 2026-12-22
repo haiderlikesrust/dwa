@@ -1,6 +1,8 @@
 import { PublicKey } from "@solana/web3.js"
+import { NATIVE_MINT, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token"
 import type { BwamCreateEvent } from "./types.js"
 
+const USDC = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v")
 const CREATE_V2_DISC = Buffer.from([0xd6, 0x90, 0x4c, 0xec, 0x5f, 0x8b, 0x31, 0xb4])
 
 interface CompiledIx {
@@ -19,53 +21,57 @@ interface ParsedTx {
 function readBorshString(buf: Buffer, offset: number): { value: string; next: number } {
   const len = buf.readUInt32LE(offset)
   const start = offset + 4
+  if (len > buf.length - start) throw new RangeError("Truncated string")
   const value = buf.subarray(start, start + len).toString("utf8")
   return { value, next: start + len }
 }
 
-function decodeCreateV2Data(data: Buffer): {
-  name: string
-  symbol: string
-  uri: string
-  creator: PublicKey
-  isMayhemMode: boolean
-} | null {
-  if (data.length < 8) return null
-  const disc = data.subarray(0, 8)
-  if (!disc.equals(CREATE_V2_DISC)) return null
-  let offset = 8
-  const name = readBorshString(data, offset)
-  offset = name.next
-  const symbol = readBorshString(data, offset)
-  offset = symbol.next
-  const uri = readBorshString(data, offset)
-  offset = uri.next
-  const creator = new PublicKey(data.subarray(offset, offset + 32))
-  offset += 32
-  const isMayhemMode = data[offset] === 1
-  return {
-    name: name.value,
-    symbol: symbol.value,
-    uri: uri.value,
-    creator,
-    isMayhemMode,
+// The IDL's OptionBool and OptionU64 are tuple wrappers, not tagged Options.
+// Only complete trailing fields may be omitted by older create_v2 clients.
+function decodeCreateV2Data(data: Buffer) {
+  if (!data.subarray(0, 8).equals(CREATE_V2_DISC)) return null
+  try {
+    const name = readBorshString(data, 8)
+    const symbol = readBorshString(data, name.next)
+    const uri = readBorshString(data, symbol.next)
+    const flags = data.subarray(uri.next + 32)
+    if (![1, 2, 10, 11].includes(flags.length)) return null
+    if ([flags[0], flags[1], flags[10]].some((f) => f !== undefined && f !== 0 && f !== 1))
+      return null
+    const bps = flags.length >= 10 ? flags.readBigUInt64LE(2) : 0n
+    if (bps > 10000n) return null
+    return {
+      name: name.value,
+      symbol: symbol.value,
+      uri: uri.value,
+      creator: new PublicKey(data.subarray(uri.next, uri.next + 32)),
+      isMayhemMode: flags[0] === 1,
+      cashback: flags[1] === 1,
+      creatorFeeBps: Number(bps),
+      holderReward: flags[10] === 1,
+    }
+  } catch {
+    return null
   }
 }
 
-function keyAt(keys: Uint8Array[], index: number): PublicKey {
-  const k = keys[index]
-  if (!k) throw new Error(`Missing account key at ${index}`)
-  return new PublicKey(k)
+export function mirrorSkipReason(event: BwamCreateEvent) {
+  if (event.isMayhemMode !== false) return "mayhem_excluded"
+  if (event.cashback !== false) return "cashback_deprecated"
+  return null
 }
 
 /**
  * Estimate SOL spent on pump buy instructions in the same tx (balance deltas on signer).
  */
-export function estimateDevBuyLamports(meta: {
-  preBalances: number[]
-  postBalances: number[]
-  fee: number
-}, signerIndex: number): number {
+export function estimateDevBuyLamports(
+  meta: {
+    preBalances: number[]
+    postBalances: number[]
+    fee: number
+  },
+  signerIndex: number,
+): number {
   const pre = meta.preBalances[signerIndex] ?? 0
   const post = meta.postBalances[signerIndex] ?? 0
   const delta = pre - post - (meta.fee ?? 0)
@@ -114,14 +120,20 @@ export function parseBwamCreateFromTx({
     const decoded = decodeCreateV2Data(Buffer.from(ix.data))
     if (!decoded) continue
     const mintIndex = ix.accounts[0]
-    if (mintIndex === undefined) continue
-    const mint = keyAt(
-      transaction.message.accountKeys,
-      mintIndex,
-    )
-    const devBuyLamports = meta
-      ? estimateDevBuyLamports(meta, signerIndex)
-      : 0
+    if (mintIndex === undefined || ix.accounts[5] !== signerIndex) continue
+    const mint = keys[mintIndex]
+    if (!mint || ix.accounts.length < 16) continue
+    // The optional quote triplet starts after the 16 fixed accounts.
+    // Extra accounts for a nested Pump quote are resolved afresh by the SDK.
+    const custom = ix.accounts.length > 16
+    const quoteMint = custom ? keys[ix.accounts[16]!] : NATIVE_MINT
+    const program = custom ? keys[ix.accounts[18]!] : TOKEN_PROGRAM_ID
+    if (!quoteMint || !program || (custom && !keys[ix.accounts[17]!])) continue
+    if (!program.equals(TOKEN_PROGRAM_ID) && !program.equals(TOKEN_2022_PROGRAM_ID)) continue
+    const native = quoteMint.equals(NATIVE_MINT) || quoteMint.equals(PublicKey.default)
+    if (native && !program.equals(TOKEN_PROGRAM_ID)) continue
+    const pair = native ? "SOL" : quoteMint.equals(USDC) ? "USDC" : "custom"
+    const devBuyLamports = meta && native ? estimateDevBuyLamports(meta, signerIndex) : 0
     return {
       signature,
       slot,
@@ -133,7 +145,13 @@ export function parseBwamCreateFromTx({
       isMayhemMode: decoded.isMayhemMode,
       isCreateV2: true,
       devBuyLamports,
-      holderReward: false,
+      holderReward: decoded.holderReward,
+      cashback: decoded.cashback,
+      // Pump ignores a supplied custom rate for SOL and USDC. Quote with the schedule.
+      creatorFeeBps: pair === "custom" ? decoded.creatorFeeBps : 0,
+      pair,
+      quoteMint: (native ? NATIVE_MINT : quoteMint).toBase58(),
+      quoteTokenProgram: program.toBase58(),
     }
   }
   return null

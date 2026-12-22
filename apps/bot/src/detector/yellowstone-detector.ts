@@ -1,8 +1,4 @@
-import {
-  parseBwamCreateFromTx,
-  PUMP_PROGRAM,
-  type BwamCreateEvent,
-} from "@echo/shared"
+import { parseBwamCreateFromTx, PUMP_PROGRAM, type BwamCreateEvent } from "@echo/shared"
 import bs58 from "bs58"
 import * as YellowstoneGrpc from "@triton-one/yellowstone-grpc"
 import type { SubscribeUpdate } from "@triton-one/yellowstone-grpc"
@@ -24,9 +20,8 @@ type YellowstoneClientCtor = new (
   subscribe: () => Promise<GeyserStream>
 }
 
-const YellowstoneClient = (
-  YellowstoneGrpc as unknown as { default: YellowstoneClientCtor }
-).default
+const YellowstoneClient = (YellowstoneGrpc as unknown as { default: YellowstoneClientCtor })
+  .default
 
 export type OnBwamCreate = (
   event: BwamCreateEvent,
@@ -71,9 +66,15 @@ export async function startBwamDetector({
     if (!rawTx?.message) return
 
     const accountKeys = collectAccountKeys(rawTx.message, meta)
-    const signer = accountKeys.findIndex((key) => Buffer.from(key).equals(bwamWallet.toBuffer()))
-    if (meta?.err || signer < 0 || signer >= (rawTx.message.header?.numRequiredSignatures ?? 0)) return
-    const instructions = (rawTx.message.instructions ?? []).map((ix) => ({
+    const signer = accountKeys.findIndex((key) =>
+      Buffer.from(key).equals(bwamWallet.toBuffer()),
+    )
+    if (meta?.err || signer < 0 || signer >= (rawTx.message.header?.numRequiredSignatures ?? 0))
+      return
+    const instructions = [
+      ...(rawTx.message.instructions ?? []),
+      ...(meta?.innerInstructions ?? []).flatMap((group) => group.instructions),
+    ].map((ix) => ({
       programIdIndex: ix.programIdIndex,
       accounts: [...(ix.accounts ?? [])],
       data: ix.data ? Buffer.from(ix.data) : new Uint8Array(),

@@ -85,6 +85,27 @@ export default function HowItWorks() {
               buy back and burn. Open a deployment on the dashboard to compare the BWAM and DWAM
               mint addresses.
             </p>
+            <h3>Which launches qualify?</h3>
+            <p>
+              DWAM excludes Mayhem launches and legacy cashback tokens. For eligible launches it
+              uses the same quote token and holder reward setting. SOL and USDC use Pump’s
+              standard fee schedule. A custom pair can set a creator fee, for example 0.3% or
+              1%. Open a new launch on the dashboard to see its settings.
+            </p>
+            <p>
+              For USDC and other token pairs, DWAM requests a Jupiter swap within the SOL
+              budget. The swap, mint creation and initial purchase must succeed together. If a
+              route is unavailable or simulation fails, DWAM skips the purchase. Network fees
+              can still apply to a transaction that fails on-chain.
+            </p>
+            <h3>Who receives the fees?</h3>
+            <p>
+              Holder reward launches route creator fees through Pump’s holder rewards program.
+              For other eligible mirrors, DWAM keeps checking for BWAM’s fee split, even if it
+              appears later. It replaces BWAM’s share with the DWAM treasury and keeps the other
+              recipients and their percentages. Until the change is confirmed, the mirror’s
+              current fee settings apply.
+            </p>
           </section>
 
           <section id="treasury">

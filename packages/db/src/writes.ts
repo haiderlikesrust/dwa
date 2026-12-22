@@ -5,6 +5,20 @@ export function statusFromDryRun(dryRun: boolean): DeployStatus {
   return dryRun ? "dry_run" : "cloned"
 }
 
+export function launchFlags(event: BwamCreateEvent) {
+  const { isMayhemMode, cashback, holderReward, creatorFeeBps, quoteMint, quoteTokenProgram } =
+    event
+  return {
+    pair: event.pair,
+    isMayhemMode,
+    cashback,
+    holderReward,
+    creatorFeeBps,
+    quoteMint,
+    quoteTokenProgram,
+  }
+}
+
 export async function insertDeploy(pool: PgPool | null, row: CloneDeployRecord): Promise<void> {
   if (!pool) return
   try {
@@ -12,8 +26,8 @@ export async function insertDeploy(pool: PgPool | null, row: CloneDeployRecord):
       `insert into deploys (
         bwam_signature, bwam_mint, our_mint, our_signature,
         name, symbol, uri, dev_buy_lamports, slot_delta, detect_to_send_ms,
-        status, error
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        status, error, launch_flags
+      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [
         row.bwamSignature,
         row.bwamMint,
@@ -27,6 +41,7 @@ export async function insertDeploy(pool: PgPool | null, row: CloneDeployRecord):
         row.detectToSendMs,
         row.status,
         row.error,
+        row.event ? launchFlags(row.event) : null,
       ],
     )
   } catch (err) {
@@ -36,6 +51,7 @@ export async function insertDeploy(pool: PgPool | null, row: CloneDeployRecord):
 
 export async function logDetected(pool: PgPool | null, event: BwamCreateEvent): Promise<void> {
   await insertDeploy(pool, {
+    event,
     bwamSignature: event.signature,
     bwamMint: event.mint,
     ourMint: null,

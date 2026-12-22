@@ -22,6 +22,11 @@ export interface BwamCreateEvent {
   isCreateV2: boolean
   devBuyLamports: number
   holderReward: boolean
+  cashback: boolean
+  creatorFeeBps: number
+  pair: "SOL" | "USDC" | "custom"
+  quoteMint: string
+  quoteTokenProgram: string
 }
 
 export interface CloneDeployRecord {
@@ -39,6 +44,7 @@ export interface CloneDeployRecord {
   status: DeployStatus
   error: string | null
   createdAt?: string
+  event?: BwamCreateEvent
 }
 
 export interface FeeShareholder {

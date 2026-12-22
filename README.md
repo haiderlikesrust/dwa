@@ -33,15 +33,8 @@ See [Dokploy setup](docs/DOKPLOY.md) for the web image, PostgreSQL, migrations a
    docker run -d --name echo-pg -e POSTGRES_USER=echo -e POSTGRES_PASSWORD=echo -e POSTGRES_DB=echo -p 5432:5432 postgres:16
    ```
 
-3. Apply schema:
-
-   ```bash
-   psql "%DATABASE_URL%" -f db/migrations/001_init.sql
-   ```
-
-   On Unix: `psql "$DATABASE_URL" -f db/migrations/001_init.sql`
-
-4. `pnpm install` && `pnpm build`
+3. Run `pnpm install` and `pnpm build`.
+4. Apply all migrations with `node --env-file=.env packages/db/migrate.mjs`. Dokploy runs the same migrations automatically.
 5. Bot: `pnpm dev:bot` (`DRY_RUN=true` by default)
 6. Copy the [web template](deploy/dokploy.env.example) to `apps/web/.env.local` and set its DATABASE_URL to match the bot. Keep signing keys out of this file.
 7. Site: `pnpm dev:web`
@@ -52,6 +45,15 @@ The root .env is for local bot settings. For Dokploy use the [bot template](depl
 
 **Security:** Do not prefix `DATABASE_URL` with `NEXT_PUBLIC_`. The live deploy feed uses polling against `/api/deploys`, not a direct DB connection from the browser.
 
+## Mirror behavior
+
+- Dry run records source launches, including excluded Mayhem and deprecated cashback launches. It never requests swaps, signs transactions or claims fees.
+- Live launches retain the source metadata URI, quote mint and holder reward setting. SOL and USDC use the standard Pump fee schedule. Custom quotes use the source creator rate in basis points.
+- For token pairs, Jupiter builds an exact-input route from SOL within the dev buy budget. The swap, mint and buy execute together. Sales swap the quoted proceeds back to SOL in the same transaction. Jupiter slippage is capped at 1% or the configured limit, whichever is lower. Any output above the amount used stays in the wallet. An existing wrapped SOL account blocks the swap to protect its balance.
+- Small packets use Helius Sender. Larger transactions use Solana v1 via the configured RPC, which must support v1 simulation and submission. No temporary address tables are needed. An unsupported route, failed simulation or oversize packet stops the attempt before broadcast. Network fees still apply to failed on-chain transactions.
+- Postgres persists pending fee splits across restarts. Checks back off to 15 minutes without a deadline. Only the source wallet's share moves to the treasury. Holder reward vaults are left alone. Inspect `fee_mirrors` for pending, verified or review states. A conflicting confirmed write or changed authority needs manual review. Verified splits are a snapshot, not an ongoing sync of later edits.
+- Open sell positions remain in memory. Reconcile balances and any uncertain transaction outcomes before restarting a live worker.
+
 ## Safety
 
 - `DRY_RUN=true` by default, `KILL_SWITCH`, a reserve and a per-launch maximum. No daily spending cap.
@@ -60,6 +62,7 @@ The root .env is for local bot settings. For Dokploy use the [bot template](depl
 
 ```bash
 pnpm test
+pnpm --filter @echo/bot test
 ```
 
 ## Legal / risk

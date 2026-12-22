@@ -45,6 +45,8 @@ DRY_RUN=true always selects the wallet-free detector. Live trading requires both
 
 ### Creator fees
 
+For live trading, use an RPC with v1 transaction simulation, submission and history. Jupiter obtains the quote token for USDC and custom pairs using the dev buy budget. The optional `JUPITER_API_KEY` belongs only in the bot environment. The configured RPC handles larger atomic transactions directly. The bot does not create lookup tables or pay rent for them. See [mirror behavior](../README.md#mirror-behavior) for limits and recovery.
+
 The observer never imports the claimer or reads wallet keys. Leave DETECTION_ONLY=true and DRY_RUN=true to monitor BWAM without touching the main coin. Change only SOLANA_RPC_URL for a private HTTP RPC, then redeploy the bot. No gRPC subscription is needed in this mode.
 
 The separate trading entrypoint has an optional creator fee check every 10 seconds. It defaults off and requires CLAIM_CREATOR_FEES=true, live mode, MAIN_COIN_MINT and the treasury signer. It only handles SOL for a direct creator, not a shared fee configuration. Creator vaults aggregate fees across that creator's mints. The claimer skips an AMM collection if the signer already has a wrapped SOL account. Claims are simulated and skipped if they would not increase the SOL balance. A pending check or transaction blocks another attempt. Collected SOL is counted on the next treasury refresh under the existing caps.

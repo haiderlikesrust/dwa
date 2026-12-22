@@ -1,14 +1,16 @@
 import {
   defaultSolQuoteMint,
+  mirrorSkipReason,
   getBuyTokenAmountFromSolAmount,
   OnlinePumpSdk,
   PUMP_SDK,
   type BwamCreateEvent,
 } from "@echo/shared"
 import BN from "bn.js"
-import type { Connection, Keypair, PublicKey } from "@solana/web3.js"
+import { type Connection, type Keypair, PublicKey } from "@solana/web3.js"
 import { sendViaHeliusSender } from "../sender/helius-sender.js"
 import type { TreasuryState } from "../treasury/treasury-service.js"
+import { buildSwap, type SwapSettings } from "../sender/jupiter.js"
 import { createMintPool } from "./mint-pool.js"
 
 export interface CloneResult {
@@ -30,7 +32,9 @@ export function createCloneDeployer({
   tipLamports,
   priorityFeeMicroLamports,
   dryRun,
-}: {
+  jupiterApiKey,
+  slippageBps,
+}: SwapSettings & {
   connection: Connection
   payer: Keypair
   treasuryWallet: PublicKey
@@ -42,11 +46,8 @@ export function createCloneDeployer({
   dryRun: boolean
 }) {
   const mintPool = createMintPool()
-  let cachedGlobal: Awaited<ReturnType<OnlinePumpSdk["fetchGlobal"]>> | null =
-    null
-  let cachedFeeConfig: Awaited<
-    ReturnType<OnlinePumpSdk["fetchFeeConfig"]>
-  > | null = null
+  let cachedGlobal: Awaited<ReturnType<OnlinePumpSdk["fetchGlobal"]>> | null = null
+  let cachedFeeConfig: Awaited<ReturnType<OnlinePumpSdk["fetchFeeConfig"]>> | null = null
 
   async function warmCaches(): Promise<void> {
     const [global, feeConfig] = await Promise.all([
@@ -66,7 +67,12 @@ export function createCloneDeployer({
     treasury: TreasuryState
     detectedAtMs: number
   }): Promise<CloneResult> {
-    if (!cachedGlobal || !cachedFeeConfig) await warmCaches()
+    const excluded = mirrorSkipReason(event)
+    if (excluded) throw new Error(excluded)
+    const quoteMint = new PublicKey(event.quoteMint)
+    const native = quoteMint.equals(defaultSolQuoteMint())
+    if (dryRun && !native) throw new Error("Dry run does not request swaps")
+    if (!cachedGlobal || !cachedFeeConfig || event.holderReward || !native) await warmCaches()
     const global = cachedGlobal!
     const feeConfig = cachedFeeConfig!
     const devBuyLamports = Number(treasury.devBuyLamports)
@@ -81,19 +87,8 @@ export function createCloneDeployer({
       }
 
     const mintKeypair = mintPool.take()
-    const solAmount = new BN(devBuyLamports)
-    const tokenAmount = getBuyTokenAmountFromSolAmount({
-      global,
-      feeConfig,
-      mintSupply: null,
-      bondingCurve: null,
-      amount: solAmount,
-      quoteMint: defaultSolQuoteMint(),
-    })
-    // The SDK adds 1% internally. Keep the resulting buy ceiling within budget.
-    const maxSolCost = solAmount.muln(100).divn(101)
-
-    const instructions = await PUMP_SDK.createV2AndBuyInstructions({
+    const creatorFeeBps = new BN(event.creatorFeeBps)
+    const params = {
       global,
       mint: mintKeypair.publicKey,
       name: event.name,
@@ -101,10 +96,69 @@ export function createCloneDeployer({
       uri: event.uri,
       creator: treasuryWallet,
       user: payer.publicKey,
-      solAmount: maxSolCost,
-      amount: tokenAmount,
-      mayhemMode: event.isMayhemMode,
+      mayhemMode: false,
+      holderReward: event.holderReward,
+      creatorFeeBps,
+    }
+    if (event.holderReward && !global.isHolderRewardEnabled)
+      throw new Error("Holder rewards are disabled")
+    const quote = !native ? await onlineSdk.resolveQuoteMint(quoteMint) : null
+    if (
+      quote &&
+      (!quote.mint.equals(quoteMint) ||
+        quote.quoteTokenProgram.toBase58() !== event.quoteTokenProgram)
+    )
+      throw new Error("Source quote mismatch")
+    const [swap, quoteTransferFee, quoteControl] = quote
+      ? await Promise.all([
+          buildSwap({
+            jupiterApiKey,
+            slippageBps,
+            payer: payer.publicKey,
+            direction: "buy",
+            quoteMint,
+            quoteTokenProgram: quote.quoteTokenProgram,
+            amount: treasury.devBuyLamports,
+          }),
+          onlineSdk.fetchQuoteTransferFee(quoteMint),
+          onlineSdk.fetchQuoteControl(),
+        ])
+      : [null, null, null]
+    const budget = new BN((swap?.floor ?? treasury.devBuyLamports).toString())
+    const tokenAmount = getBuyTokenAmountFromSolAmount({
+      global,
+      feeConfig,
+      mintSupply: null,
+      bondingCurve: null,
+      amount: budget,
+      quoteMint,
+      creatorFeeBps,
+      quoteControl,
+      quoteTransferFee,
+      pumpQuote: quote?.pumpQuote?.curve,
     })
+    if (tokenAmount.lten(0)) throw new Error("Insufficient output")
+    const instructions =
+      quote && swap
+        ? [
+            ...swap.setup,
+            swap.swap,
+            swap.close,
+            ...(await PUMP_SDK.createV2AndBuyV2Instructions({
+              ...params,
+              amount: tokenAmount,
+              quoteAmount: budget,
+              slippage: 0,
+              quoteMint,
+              quoteTokenProgram: quote.quoteTokenProgram,
+              pumpQuote: quote.pumpQuote?.accounts,
+            })),
+          ]
+        : await PUMP_SDK.createV2AndBuyInstructions({
+            ...params,
+            amount: tokenAmount,
+            solAmount: budget.muln(100).divn(101),
+          })
 
     if (dryRun) {
       return {
@@ -127,6 +181,8 @@ export function createCloneDeployer({
       tipLamports,
       priorityFeeMicroLamports,
       signers: [mintKeypair],
+      preflight: true,
+      computeUnits: swap ? 1_400_000 : 500_000,
     })
 
     return {

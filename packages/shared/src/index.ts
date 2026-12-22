@@ -7,6 +7,9 @@ export * from "./pump-decode.js"
 
 export {
   canonicalPumpPoolPda,
+  canonicalPumpPoolPdaWithQuote,
+  bondingCurvePda,
+  PUMP_FEE_PROGRAM_ID,
   getPumpProgram,
   getPumpAmmProgram,
   feeSharingConfigPda,

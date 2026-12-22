@@ -1,16 +1,18 @@
 import type { SaleReceipt } from "@echo/db"
 import {
   OnlinePumpSdk,
+  defaultSolQuoteMint,
   PUMP_SDK,
   getSellSolAmountFromTokenAmount,
   sellAmountForStep,
   shouldTriggerLadderStep,
   type SellLadderStep,
 } from "@echo/shared"
+import { buildSwap, type SwapSettings } from "../sender/jupiter.js"
 import { payerDelta } from "../sender/receipt.js"
 import BN from "bn.js"
 import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token"
-import type { Connection, Keypair, PublicKey } from "@solana/web3.js"
+import { type Connection, type Keypair, PublicKey } from "@solana/web3.js"
 import { sendViaHeliusSender, UnknownOutcome } from "../sender/helius-sender.js"
 
 export interface OpenPosition {
@@ -40,7 +42,8 @@ export function createPositionManager({
   dryRun,
   onSellProfit,
   onSale,
-}: {
+  jupiterApiKey,
+}: SwapSettings & {
   connection: Connection
   payer: Keypair
   onlineSdk: OnlinePumpSdk
@@ -121,7 +124,7 @@ export function createPositionManager({
     }
     const sellAmountBn = new BN(sellAmount.toString())
 
-    const expectedSol = getSellSolAmountFromTokenAmount({
+    const expectedQuote = getSellSolAmountFromTokenAmount({
       global,
       feeConfig,
       mintSupply: sellState.bondingCurve.tokenTotalSupply,
@@ -129,7 +132,24 @@ export function createPositionManager({
       amount: sellAmountBn,
       quoteTransferFee: sellState.quoteTransferFee,
     })
-    const currentValue = BigInt(expectedSol.toString())
+    const quoteMint = sellState.bondingCurve.quoteMint
+    const native =
+      quoteMint.equals(defaultSolQuoteMint()) || quoteMint.equals(PublicKey.default)
+    if (expectedQuote.lten(0) || (!native && dryRun)) return
+    // Never compare a token amount (e.g. USDC micros) with SOL lamports.
+    // Route only what this sale is required to receive, never prior inventory.
+    const swap = native
+      ? null
+      : await buildSwap({
+          jupiterApiKey,
+          slippageBps,
+          direction: "sell",
+          payer: payer.publicKey,
+          quoteMint,
+          quoteTokenProgram: sellState.quoteTokenProgram,
+          amount: BigInt(expectedQuote.toString()),
+        })
+    const currentValue = swap?.floor ?? BigInt(expectedQuote.toString())
 
     if (
       !shouldTriggerLadderStep({
@@ -148,8 +168,8 @@ export function createPositionManager({
       mint: pos.mint,
       user: payer.publicKey,
       amount: sellAmountBn,
-      quoteAmount: expectedSol,
-      slippage: slippageBps / 100,
+      quoteAmount: expectedQuote,
+      slippage: swap ? 0 : slippageBps / 100,
       tokenProgram: TOKEN_2022_PROGRAM_ID,
       quoteTokenProgram: sellState.quoteTokenProgram,
     })
@@ -159,7 +179,10 @@ export function createPositionManager({
       signature = await sendViaHeliusSender({
         connection,
         payer,
-        instructions,
+        instructions: swap
+          ? [...swap.setup, ...instructions, swap.swap, swap.close]
+          : instructions,
+        ...(swap ? { computeUnits: 1_400_000, preflight: true } : {}),
         senderUrl,
         heliusApiKey,
         tipLamports,

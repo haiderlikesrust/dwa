@@ -10,20 +10,26 @@ const BPS_TOTAL = 10_000
 export function rewriteFeeShareholders({
   bwamShareholders,
   treasuryWallet,
+  bwamWallet = BWAM_WALLET,
 }: {
   bwamShareholders: FeeShareholder[]
   treasuryWallet: PublicKey
+  bwamWallet?: PublicKey
 }): FeeShareholder[] {
   if (bwamShareholders.length === 0) return []
 
-  const rewritten = bwamShareholders.map((row) => {
-    const isBwam = row.address.equals(BWAM_WALLET)
-    return {
-      address: isBwam ? treasuryWallet : row.address,
-      shareBps: row.shareBps,
-    }
-  })
-
+  const recipients = new Map<string, FeeShareholder>()
+  for (const row of bwamShareholders) {
+    if (!Number.isInteger(row.shareBps) || row.shareBps <= 0)
+      throw new Error("Invalid fee share")
+    const address = row.address.equals(bwamWallet) ? treasuryWallet : row.address
+    const key = address.toBase58()
+    recipients.set(key, {
+      address,
+      shareBps: (recipients.get(key)?.shareBps ?? 0) + row.shareBps,
+    })
+  }
+  const rewritten = [...recipients.values()]
   assertBpsSum(rewritten)
   return rewritten
 }

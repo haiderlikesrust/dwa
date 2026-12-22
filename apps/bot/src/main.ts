@@ -1,5 +1,5 @@
 import { payerDelta } from "./sender/receipt.js"
-import { OnlinePumpSdk, PUMP_PROGRAM } from "@echo/shared"
+import { OnlinePumpSdk, PUMP_PROGRAM, mirrorSkipReason } from "@echo/shared"
 import { Connection, PublicKey } from "@solana/web3.js"
 import { startFeeClaimer } from "./fees/creator-claims.js"
 import { loadBotConfig } from "./config/env.js"
@@ -75,6 +75,7 @@ async function main(): Promise<void> {
   })
 
   const positions = createPositionManager({
+    jupiterApiKey: config.jupiterApiKey,
     connection,
     payer: config.keypair,
     onlineSdk,
@@ -96,6 +97,8 @@ async function main(): Promise<void> {
   })
 
   const cloner = createCloneDeployer({
+    jupiterApiKey: config.jupiterApiKey,
+    slippageBps: config.slippageBps,
     connection,
     payer: config.keypair,
     treasuryWallet: config.treasuryWallet,
@@ -108,6 +111,7 @@ async function main(): Promise<void> {
   })
 
   const feeMirror = createFeeMirror({
+    pool,
     connection,
     payer: config.keypair,
     treasuryWallet: config.treasuryWallet,
@@ -120,6 +124,7 @@ async function main(): Promise<void> {
   })
 
   await cloner.warmCaches()
+  feeMirror.start()
   console.info(`[echo] bot online dryRun=${config.dryRun} pump=${PUMP_PROGRAM.toBase58()}`)
 
   const detector = await startBwamDetector({
@@ -129,6 +134,25 @@ async function main(): Promise<void> {
     onCreate: async (event, detectedAtMs) => {
       console.info(`[detect] ${event.symbol} mint=${event.mint} slot=${event.slot}`)
       await logDetected(pool, event)
+
+      const skip = (reason: string) =>
+        insertDeploy(pool, {
+          event,
+          bwamSignature: event.signature,
+          bwamMint: event.mint,
+          ourMint: null,
+          ourSignature: null,
+          name: event.name,
+          symbol: event.symbol,
+          uri: event.uri,
+          devBuyLamports: 0,
+          slotDelta: null,
+          detectToSendMs: Date.now() - detectedAtMs,
+          status: "skipped",
+          error: reason,
+        })
+      const excluded = mirrorSkipReason(event)
+      if (excluded) return skip(excluded)
 
       let treasuryState = await treasury.refresh()
       await recordTreasurySnapshot(pool, {
@@ -143,23 +167,7 @@ async function main(): Promise<void> {
         treasuryState = await treasury.refresh()
       }
 
-      if (treasuryState.devBuyLamports <= 0n) {
-        await insertDeploy(pool, {
-          bwamSignature: event.signature,
-          bwamMint: event.mint,
-          ourMint: null,
-          ourSignature: null,
-          name: event.name,
-          symbol: event.symbol,
-          uri: event.uri,
-          devBuyLamports: 0,
-          slotDelta: null,
-          detectToSendMs: Date.now() - detectedAtMs,
-          status: "skipped",
-          error: "insufficient_treasury",
-        })
-        return
-      }
+      if (treasuryState.devBuyLamports <= 0n) return skip("insufficient_treasury")
 
       try {
         const clone = await cloner.cloneBwamDeploy({
@@ -172,20 +180,15 @@ async function main(): Promise<void> {
         if (!clone.dryRun && clone.devBuyLamports > 0)
           treasury.recordSpend(BigInt(clone.devBuyLamports))
 
+        if (clone.signature && !clone.dryRun) await feeMirror.enqueue(event, clone.ourMint)
         positions.registerPosition({
           mint: new PublicKey(clone.ourMint),
           tokenAmount: clone.tokenAmount,
           costBasisLamports: BigInt(clone.devBuyLamports),
         })
 
-        void feeMirror
-          .mirrorWhenReady({
-            event,
-            ourMint: new PublicKey(clone.ourMint),
-          })
-          .catch((err) => console.error("[fees] mirror failed", err))
-
         await insertDeploy(pool, {
+          event,
           bwamSignature: event.signature,
           bwamMint: event.mint,
           ourMint: clone.ourMint,
@@ -211,6 +214,7 @@ async function main(): Promise<void> {
         const message = err instanceof Error ? err.message : String(err)
         console.error("[clone] failed", message)
         await insertDeploy(pool, {
+          event,
           bwamSignature: event.signature,
           bwamMint: event.mint,
           ourMint: null,
@@ -246,6 +250,7 @@ async function main(): Promise<void> {
   const stopClaims = startFeeClaimer(config, connection, onlineSdk)
 
   const shutdown = (): void => {
+    feeMirror.stop()
     stopClaims()
     detector.close()
     process.exit(0)

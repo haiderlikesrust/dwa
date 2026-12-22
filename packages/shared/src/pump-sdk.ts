@@ -8,6 +8,9 @@ const sdk: typeof import("@pump-fun/pump-sdk") = createRequire(import.meta.url)(
 
 export const {
   canonicalPumpPoolPda,
+  canonicalPumpPoolPdaWithQuote,
+  bondingCurvePda,
+  PUMP_FEE_PROGRAM_ID,
   getPumpProgram,
   getPumpAmmProgram,
   feeSharingConfigPda,

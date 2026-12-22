@@ -23,25 +23,15 @@ const envSchema = z.object({
   BOT_WALLET_SECRET_KEY: z.string().min(1),
   TREASURY_WALLET: z.string().optional(),
   SOLANA_RPC_URL: z.string().url(),
+  JUPITER_API_KEY: z.string().optional(),
   HELIUS_API_KEY: z.string().optional(),
-  HELIUS_SENDER_URL: z
-    .string()
-    .url()
-    .default("https://beta.helius-rpc.com/fast"),
+  HELIUS_SENDER_URL: z.string().url().default("https://beta.helius-rpc.com/fast"),
   YELLOWSTONE_GRPC_ENDPOINT: z.string().min(1),
   YELLOWSTONE_GRPC_TOKEN: z.string().min(1),
   MAIN_COIN_MINT: z.string().optional(),
   CLAIM_CREATOR_FEES: z.enum(["true", "false"]).default("false"),
-  TREASURY_RETAINER_SOL: z.coerce
-    .number()
-    .finite()
-    .nonnegative()
-    .default(DEFAULT_RETAINER_SOL),
-  MAX_DEV_BUY_SOL: z.coerce
-    .number()
-    .finite()
-    .nonnegative()
-    .default(DEFAULT_MAX_DEV_BUY_SOL),
+  TREASURY_RETAINER_SOL: z.coerce.number().finite().nonnegative().default(DEFAULT_RETAINER_SOL),
+  MAX_DEV_BUY_SOL: z.coerce.number().finite().nonnegative().default(DEFAULT_MAX_DEV_BUY_SOL),
   SLIPPAGE_BPS: z.coerce.number().int().min(0).max(10_000).default(1500),
   DRY_RUN: z
     .string()
@@ -52,7 +42,7 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v === "true" || v === "1"),
   SENDER_TIP_LAMPORTS: z.coerce.number().default(1_000_000),
-  PRIORITY_FEE_MICRO_LAMPORTS: z.coerce.number().default(500_000),
+  PRIORITY_FEE_MICRO_LAMPORTS: z.coerce.number().int().nonnegative().safe().default(500_000),
   SELL_LADDER: z.string().default("1.5:25,2:25,3:50"),
   DATABASE_URL: z.string().optional(),
 })
@@ -77,6 +67,7 @@ export function loadBotConfig() {
     keypair,
     treasuryWallet: treasuryPubkey,
     rpcUrl: e.SOLANA_RPC_URL,
+    jupiterApiKey: e.JUPITER_API_KEY?.trim() ?? "",
     heliusApiKey: e.HELIUS_API_KEY ?? "",
     senderUrl: e.HELIUS_SENDER_URL,
     grpcEndpoint: e.YELLOWSTONE_GRPC_ENDPOINT,

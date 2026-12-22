@@ -1,8 +1,11 @@
+import type { launchFlags } from "./writes.js"
 import type { PgPool } from "./pool.js"
 import { burnReport } from "./reads.js"
 import { loadProfit, type TradeReceipt } from "./profit.js"
 
 export type Activity = {
+  flags: ReturnType<typeof launchFlags> | null
+  feeMirror: string | null
   id: string
   name: string
   symbol: string
@@ -20,6 +23,8 @@ export type Activity = {
 }
 
 type Launch = {
+  launch_flags: Activity["flags"]
+  fee_state: string | null
   id: string
   name: string
   symbol: string
@@ -50,7 +55,8 @@ export async function loadDashboard(pool: PgPool, wallet: string, day: string, m
   const [launches, sales, treasury, burns, status, profit] = await Promise.all([
     pool.query<Launch>(
       `SELECT id, name, symbol, bwam_signature, bwam_mint, our_signature, our_mint,
-         created_at, status, dev_buy_lamports, detect_to_send_ms
+         created_at, status, dev_buy_lamports, detect_to_send_ms, launch_flags,
+         (SELECT state FROM fee_mirrors WHERE mint=deploys.our_mint) AS fee_state
        FROM deploys WHERE (${range})
          OR (status='detected' AND bwam_mint IN (
            SELECT mint FROM bwam_trades WHERE wallet=$2 AND chain_time >= $1::timestamptz
@@ -100,6 +106,8 @@ export async function loadDashboard(pool: PgPool, wallet: string, day: string, m
       at: row.created_at.toISOString(),
       sourceMint: row.bwam_mint,
       sourceTx: row.bwam_signature,
+      flags: row.launch_flags,
+      feeMirror: row.fee_state,
     }
     if (row.status === "detected") {
       if (seen.has(row.bwam_mint)) continue
@@ -110,7 +118,10 @@ export async function loadDashboard(pool: PgPool, wallet: string, day: string, m
         ...common,
         mint: row.bwam_mint,
         tx: row.bwam_signature,
-        spend: Number(row.dev_buy_lamports),
+        spend:
+          row.launch_flags && row.launch_flags.pair !== "SOL"
+            ? null
+            : Number(row.dev_buy_lamports),
         latency: null,
         remaining: null,
         status: !p

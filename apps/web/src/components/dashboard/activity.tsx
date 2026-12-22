@@ -141,6 +141,27 @@ export function Detail({
             <b className="case">{r.status}</b>
           </div>
         </div>
+        {r.flags && (
+          <>
+            <p>
+              {r.flags.pair === "custom" ? "Custom pair" : r.flags.pair + " pair"} ·{" "}
+              {r.flags.creatorFeeBps
+                ? r.flags.creatorFeeBps / 100 + "% creator fee"
+                : "Standard fees"}
+              {r.flags.isMayhemMode
+                ? " · Mayhem excluded"
+                : r.flags.cashback
+                  ? " · Cashback excluded"
+                  : r.flags.holderReward
+                    ? " · Holder rewards"
+                    : ""}
+              {r.feeMirror && " · Fee split " + r.feeMirror}
+            </p>
+            {r.flags.pair === "custom" && (
+              <Address label="Quote mint" value={r.flags.quoteMint} />
+            )}
+          </>
+        )}
         <Address label="BWAM mint" value={r.sourceMint} tx={r.sourceTx} />
         {view !== "bwam" && r.mint && <Address label="DWAM mint" value={r.mint} tx={r.tx} />}
         {r.remaining !== null && <p>Remaining after last sale · {r.remaining}%</p>}
