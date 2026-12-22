@@ -13,7 +13,7 @@ export const DEFAULT_MAX_DEV_BUY_SOL = 8
 export const DEFAULT_RETAINER_SOL = 0.5
 
 /** Pump program — from official SDK */
-export { PUMP_PROGRAM_ID as PUMP_PROGRAM } from "@pump-fun/pump-sdk"
+export { PUMP_PROGRAM_ID as PUMP_PROGRAM } from "./pump-sdk.js"
 
 export const BRAND = {
   name: "ECHO",

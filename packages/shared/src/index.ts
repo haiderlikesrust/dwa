@@ -11,6 +11,6 @@ export {
   getSellSolAmountFromTokenAmount,
   OnlinePumpSdk,
   PUMP_SDK,
-} from "@pump-fun/pump-sdk"
+} from "./pump-sdk.js"
 
 export { defaultSolQuoteMint } from "./pump-quote.js"
