@@ -1,5 +1,3 @@
-import { config as loadEnv } from "dotenv"
-import { resolve } from "node:path"
 import { z } from "zod"
 import {
   BWAM_WALLET,
@@ -9,9 +7,6 @@ import {
 } from "@echo/shared"
 import { Keypair, PublicKey } from "@solana/web3.js"
 import bs58 from "bs58"
-
-loadEnv({ path: resolve(process.cwd(), "../../.env") })
-loadEnv()
 
 function parseKeypair(secret: string): Keypair {
   const trimmed = secret.trim()
@@ -36,9 +31,18 @@ const envSchema = z.object({
   YELLOWSTONE_GRPC_ENDPOINT: z.string().min(1),
   YELLOWSTONE_GRPC_TOKEN: z.string().min(1),
   MAIN_COIN_MINT: z.string().optional(),
-  TREASURY_RETAINER_SOL: z.coerce.number().default(DEFAULT_RETAINER_SOL),
-  MAX_DEV_BUY_SOL: z.coerce.number().default(DEFAULT_MAX_DEV_BUY_SOL),
-  DAILY_SPEND_CAP_SOL: z.coerce.number().default(50),
+  CLAIM_CREATOR_FEES: z.enum(["true", "false"]).default("false"),
+  TREASURY_RETAINER_SOL: z.coerce
+    .number()
+    .finite()
+    .nonnegative()
+    .default(DEFAULT_RETAINER_SOL),
+  MAX_DEV_BUY_SOL: z.coerce
+    .number()
+    .finite()
+    .nonnegative()
+    .default(DEFAULT_MAX_DEV_BUY_SOL),
+  DAILY_SPEND_CAP_SOL: z.coerce.number().finite().nonnegative().default(50),
   SLIPPAGE_BPS: z.coerce.number().int().min(0).max(10_000).default(1500),
   DRY_RUN: z
     .string()
@@ -79,6 +83,7 @@ export function loadBotConfig() {
     grpcEndpoint: e.YELLOWSTONE_GRPC_ENDPOINT,
     grpcToken: e.YELLOWSTONE_GRPC_TOKEN,
     mainCoinMint,
+    claimCreatorFees: e.CLAIM_CREATOR_FEES === "true",
     retainerSol: e.TREASURY_RETAINER_SOL,
     maxDevBuySol: e.MAX_DEV_BUY_SOL,
     dailySpendCapSol: e.DAILY_SPEND_CAP_SOL,

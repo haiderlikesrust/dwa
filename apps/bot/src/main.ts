@@ -1,5 +1,6 @@
 import { OnlinePumpSdk, PUMP_PROGRAM } from "@echo/shared"
 import { Connection, PublicKey } from "@solana/web3.js"
+import { startFeeClaimer } from "./fees/creator-claims.js"
 import { loadBotConfig } from "./config/env.js"
 import { createCloneDeployer } from "./cloner/clone-deployer.js"
 import { startBwamDetector } from "./detector/yellowstone-detector.js"
@@ -199,7 +200,10 @@ async function main(): Promise<void> {
     void positions.evaluateAll()
   }, 15_000)
 
+  const stopClaims = startFeeClaimer(config, connection, onlineSdk)
+
   const shutdown = (): void => {
+    stopClaims()
     detector.close()
     process.exit(0)
   }

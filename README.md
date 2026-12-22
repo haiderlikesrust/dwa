@@ -43,14 +43,12 @@ See [Dokploy setup](docs/DOKPLOY.md) for the web image, PostgreSQL, migrations a
 
 4. `pnpm install` && `pnpm build`
 5. Bot: `pnpm dev:bot` (`DRY_RUN=true` by default)
-6. Web: set the same `DATABASE_URL` in `.env` for `apps/web` (Next loads env from project root when present, or copy into `apps/web/.env.local`)
+6. Copy the [web template](deploy/dokploy.env.example) to `apps/web/.env.local` and set its DATABASE_URL to match the bot. Keep signing keys out of this file.
 7. Site: `pnpm dev:web`
 
-## Required env
+## Environment
 
-- `DATABASE_URL` — bot (writes) and web (server-only reads)
-- `BOT_WALLET_SECRET_KEY`, `SOLANA_RPC_URL`, Yellowstone + Helius Sender vars
-- `MAIN_COIN_MINT` — buyback/burn target (optional until set)
+The root .env is for local bot settings. For Dokploy use the [bot template](deploy/dokploy.bot.env.example) and [web template](deploy/dokploy.env.example) in separate Applications. See [deployment modes](docs/DOKPLOY.md#bot-environment).
 
 **Security:** Do not prefix `DATABASE_URL` with `NEXT_PUBLIC_`. The live deploy feed uses polling against `/api/deploys`, not a direct DB connection from the browser.
 

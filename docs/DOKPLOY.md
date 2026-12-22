@@ -37,9 +37,17 @@ Create a separate Application from the same Git branch with build target `bot`, 
 
 This mode observes confirmed transactions only. It checks the latest 12 wallet transactions at first startup and then resumes from the saved signature. The dashboard shows the on-chain time, source mint and transaction, and the last completed poll. Estimated BWAM spend is the wallet balance decrease less the transaction fee, which can include rent or transfers. This worker never signs or sends.
 
-## Optional worker
+## Bot environment
 
-The Dockerfile includes a separate `bot` target. Leave it undeployed for a dashboard-only installation. For an explicitly authorized dry run, deploy the web service first, then use a separate Application with no domain, one replica, stop-first updates and stop-first rollbacks. Use the bot settings from [the root template](../.env.example), a dedicated test key and the same internal DATABASE_URL. Keep DRY_RUN=true. Never inject bot secrets into the web application.
+Use [the bot template](../deploy/dokploy.bot.env.example) in the bot Application only. Use the separate web template for the website. Keep runtime secrets out of build arguments. Keep the internal database URL identical on both services. Use one worker replica and stop-first updates. Changes to a Dokploy runtime environment take effect on redeploy.
+
+DRY_RUN=true always selects the wallet-free detector. Live trading requires both DRY_RUN=false and DETECTION_ONLY=false, a solvent signer and Yellowstone credentials. KILL_SWITCH=true stops startup. The treasury wallet defaults to the signer. Use the same address for the trading budget and fee claims. A separate treasury address does not authorize spending its funds.
+
+### Creator fees
+
+The observer never imports the claimer or reads wallet keys. Leave DETECTION_ONLY=true and DRY_RUN=true to monitor BWAM without touching the main coin. Change only SOLANA_RPC_URL for a private HTTP RPC, then redeploy the bot. No gRPC subscription is needed in this mode.
+
+The separate trading entrypoint has an optional creator fee check every 10 seconds. It defaults off and requires CLAIM_CREATOR_FEES=true, live mode, MAIN_COIN_MINT and the treasury signer. It only handles SOL for a direct creator, not a shared fee configuration. Creator vaults aggregate fees across that creator's mints. The claimer skips an AMM collection if the signer already has a wrapped SOL account. Claims are simulated and skipped if they would not increase the SOL balance. A pending check or transaction blocks another attempt. Collected SOL is counted on the next treasury refresh under the existing caps.
 
 The bot currently keeps positions and the daily budget in memory. A restart loses those values. Do not enable live trading on the assumption that rolling updates preserve trading state.
 

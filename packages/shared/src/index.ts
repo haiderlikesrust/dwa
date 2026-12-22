@@ -6,6 +6,9 @@ export * from "./treasury-math.js"
 export * from "./pump-decode.js"
 
 export {
+  canonicalPumpPoolPda,
+  getPumpProgram,
+  getPumpAmmProgram,
   feeSharingConfigPda,
   getBuyTokenAmountFromSolAmount,
   getSellSolAmountFromTokenAmount,

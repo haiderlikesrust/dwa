@@ -39,7 +39,7 @@ COPY deploy/start.sh deploy/
 # Separate, optional worker. Never run two replicas against one treasury.
 FROM runtime AS bot
 COPY --from=bot-build /app/apps/bot/dist apps/bot/dist
-ENV DRY_RUN=true
+ENV DRY_RUN=true DETECTION_ONLY=true
 USER node
 CMD ["sh", "deploy/start.sh", "bot"]
 

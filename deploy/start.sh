@@ -4,10 +4,7 @@ set -eu
 case "$1" in
   bot)
     cd apps/bot
-    if [ "${DETECTION_ONLY:-false}" = true ]; then
-      exec node dist/detector/observe.js
-    fi
-    exec node dist/main.js
+    exec node dist/start.js
     ;;
   web)
     node packages/db/migrate.mjs
