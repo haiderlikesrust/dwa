@@ -54,7 +54,7 @@ The root .env is for local bot settings. For Dokploy use the [bot template](depl
 
 ## Safety
 
-- `DRY_RUN=true` by default, `KILL_SWITCH`, spend caps — unchanged.
+- `DRY_RUN=true` by default, `KILL_SWITCH`, a reserve and a per-launch maximum. No daily spending cap.
 
 ## Tests
 

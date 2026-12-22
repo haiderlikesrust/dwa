@@ -35,7 +35,6 @@ async function main(): Promise<void> {
     treasuryWallet: config.treasuryWallet,
     retainerSol: config.retainerSol,
     maxDevBuySol: config.maxDevBuySol,
-    dailySpendCapSol: config.dailySpendCapSol,
   })
 
   const buyback = createBuybackBurn({

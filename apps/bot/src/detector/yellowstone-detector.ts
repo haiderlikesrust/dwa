@@ -51,7 +51,7 @@ export async function startBwamDetector({
     grpcMaxDecodingMessageSize: 64 * 1024 * 1024,
   })
   const stream = await client.subscribe()
-  // Serialize treasury checks so simultaneous creates cannot reuse the daily allowance.
+  // Serialize treasury checks so simultaneous creates cannot act on the same balance.
   let pending = Promise.resolve()
   const seen = new Set<string>()
 

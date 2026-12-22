@@ -42,7 +42,6 @@ const envSchema = z.object({
     .finite()
     .nonnegative()
     .default(DEFAULT_MAX_DEV_BUY_SOL),
-  DAILY_SPEND_CAP_SOL: z.coerce.number().finite().nonnegative().default(50),
   SLIPPAGE_BPS: z.coerce.number().int().min(0).max(10_000).default(1500),
   DRY_RUN: z
     .string()
@@ -86,7 +85,6 @@ export function loadBotConfig() {
     claimCreatorFees: e.CLAIM_CREATOR_FEES === "true",
     retainerSol: e.TREASURY_RETAINER_SOL,
     maxDevBuySol: e.MAX_DEV_BUY_SOL,
-    dailySpendCapSol: e.DAILY_SPEND_CAP_SOL,
     slippageBps: e.SLIPPAGE_BPS,
     dryRun: e.DRY_RUN ?? true,
     killSwitch: e.KILL_SWITCH ?? false,

@@ -15,24 +15,21 @@ export interface TreasuryState {
 }
 
 /**
- * Tracks spend caps and available SOL for dev buys / buybacks.
+ * Daily spend is for reporting only. Size each buy from the current balance.
  */
 export function createTreasuryService({
   connection,
   treasuryWallet,
   retainerSol,
   maxDevBuySol,
-  dailySpendCapSol,
 }: {
   connection: Connection
   treasuryWallet: PublicKey
   retainerSol: number
   maxDevBuySol: number
-  dailySpendCapSol: number
 }) {
   const retainerLamports = lamportsFromSol(retainerSol)
   const maxDevBuyLamports = lamportsFromSol(maxDevBuySol)
-  const dailyCapLamports = lamportsFromSol(dailySpendCapSol)
   let dailySpentLamports = 0n
   let dayKey = utcDayKey()
 
@@ -49,16 +46,11 @@ export function createTreasuryService({
     const balance = BigInt(
       await connection.getBalance(treasuryWallet, "processed"),
     )
-    let devBuyLamports = computeDevBuyLamports({
+    const devBuyLamports = computeDevBuyLamports({
       treasuryBalanceLamports: balance,
       retainerLamports,
       maxDevBuyLamports,
     })
-    const remainingDaily =
-      dailyCapLamports > dailySpentLamports
-        ? dailyCapLamports - dailySpentLamports
-        : 0n
-    if (devBuyLamports > remainingDaily) devBuyLamports = remainingDaily
 
     const buybackSurplusLamports = computeBuybackSurplusLamports({
       treasuryBalanceLamports: balance,
